@@ -1,0 +1,62 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>藍眼白球蟒 3D</title>
+<meta name="description" content="可以用手指轉動、放大，看頭、頸鱗、腹部、洩殖腔和尾巴，播放探索、縮球、放鬆、爬行。按暫停可以把當下的姿勢存成 3MF 列印檔。">
+<meta name="robots" content="noindex">
+<meta property="og:type" content="website"><meta property="og:title" content="藍眼白球蟒 3D"><meta property="og:description" content="可以用手指轉動、放大，看頭、頸鱗、腹部、洩殖腔和尾巴，播放探索、縮球、放鬆、爬行。按暫停可以把當下的姿勢存成 3MF 列印檔。"><meta property="og:url" content="https://xuanen1109.github.io/ball-python-3d/">
+<meta property="og:image" content="https://xuanen1109.github.io/ball-python-3d/preview.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+</head><body>
+<style>
+:root{color-scheme:dark;--deep:#1e2528;--ink:#f3f5f5;--soft:#a9b4b8;--eye:#a9cfe6;--panel:#14191b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}/* 手機長按不要選到字、跳出拷貝選單 */
+body{margin:0;background:var(--deep);color:var(--ink);font:500 16px/1.4 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;overflow:hidden;position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto}
+#stage{position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0;transition:opacity .18s linear}
+h1{position:absolute;inset:0 0 auto;margin:0;padding:calc(14px + env(safe-area-inset-top,0px)) 90px 34px max(16px,env(safe-area-inset-left,0px));font-size:20px;font-weight:700;line-height:1.2;pointer-events:none;background:linear-gradient(#10181bb8,#10181b00);text-shadow:0 1px 6px #0009}/* 上緣墊一層淡淡的暗色，白蛇在後面時標題也看得清楚 */
+#hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);margin:0;background:#0c1011;color:var(--ink);padding:8px 16px;border-radius:20px;font-size:14px;width:max-content;max-width:calc(100% - 32px);text-align:center;pointer-events:none}
+#load{position:absolute;inset:0;display:grid;place-content:center;gap:14px;text-align:center;padding:24px;background:var(--deep)}
+#load p{margin:0;font-size:17px}
+.track{width:min(260px,70vw);height:6px;border-radius:3px;background:#0c1011;overflow:hidden;margin:auto}
+#bar{height:100%;width:0;background:var(--eye)}
+#panel{background:var(--panel);padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:grid;gap:8px}
+.row{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:8px}
+.row>span{font-size:14px;color:var(--soft)}
+.b{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}/* 「看」排在最後：7 個按鈕分兩排，右下角剛好空著，claude.ai 的留言鈕固定在那裡 */
+button{font:inherit;font-size:15px;color:var(--ink);background:#2a3336;border:0;border-radius:10px;min-height:44px;padding:0 4px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:active{background:#3a464a}
+button[aria-pressed=true]{background:var(--eye);color:#10181b;font-weight:700}
+#top{position:absolute;right:max(16px,env(safe-area-inset-right,0px));top:calc(8px + env(safe-area-inset-top,0px));display:flex;gap:8px}
+#top button{padding:0 16px;background:#14191bd9}
+#top button:active{background:#3a464a}
+#top #pp[aria-pressed=true]{background:var(--eye)}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media(min-width:760px){#panel{grid-template-columns:4fr 7fr;gap:28px;padding:14px max(68px,calc(50% - 470px)) calc(14px + env(safe-area-inset-bottom,0px)) max(24px,calc(50% - 470px))}.b{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}#top{top:calc(14px + env(safe-area-inset-top,0px));right:max(24px,env(safe-area-inset-right,0px))}h1{font-size:24px;padding-top:calc(20px + env(safe-area-inset-top,0px));padding-left:max(24px,env(safe-area-inset-left,0px))}}
+@media(max-height:480px){#panel{grid-template-columns:4fr 7fr;gap:12px;padding-right:68px}.b{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}button{min-height:40px}}
+@media(max-height:480px) and (max-width:759px){.row{grid-template-columns:minmax(0,1fr)}.row>span{display:none}#panel button{font-size:14px;padding:0 1px}}
+@media(prefers-reduced-motion:no-preference){button{transition:background .15s}}
+</style>
+<div id="stage"><canvas id="c" data-bytes="6875056" tabindex="0" aria-label="藍眼白球蟒 3D 模型，可拖曳旋轉"></canvas>
+<h1>藍眼白球蟒</h1>
+<div id="top"><button id="mf" hidden>存 3MF</button><button id="pp">暫停</button></div>
+<p id="hint" role="status" hidden></p></div>
+<div id="load"><p id="msg">載入模型</p><div class="track"><div id="bar"></div></div></div>
+<nav id="panel" aria-label="操作">
+<div class="row"><span>動作</span><div class="b"><button data-a="explore">探索</button><button data-a="scare">縮球</button><button data-a="calm">放鬆</button><button data-a="crawl">爬行</button></div></div>
+<div class="row"><span>看</span><div class="b"><button data-v="all">全身</button><button data-v="head">頭</button><button data-v="neck">頸鱗</button><button data-v="chin">下巴</button><button data-v="belly">腹部</button><button data-v="vent">洩殖腔</button><button data-v="tail">尾巴</button></div></div>
+</nav>
+<script>
+/* LINE、FB、IG、Threads 裡面的瀏覽器存不了檔案：按「存 3MF」時改用手機自己的瀏覽器打開 */
+{
+  const ua = navigator.userAgent, line = /\bLine\//.test(ua);
+  if (line || /FBAN|FBAV|Instagram|Barcelona/.test(ua)) document.addEventListener('click', e => {
+    if (!e.target.closest('#mf')) return; e.stopImmediatePropagation();
+    const u = new URL(location.href), h = document.querySelector('#hint'); h.hidden = false;
+    if (line && !u.searchParams.has('openExternalBrowser')) { h.textContent = 'LINE 裡面不能存檔，改用瀏覽器打開'; u.searchParams.set('openExternalBrowser', '1'); location.href = u; }
+    else h.textContent = '這裡不能存檔，請用 Safari 或 Chrome 打開這一頁';
+  }, true);
+}
+</script>
+<script src="viewer.js?v=4430f347"></script>
+
+</body></html>
