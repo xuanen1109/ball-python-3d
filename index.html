@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>爬蟲 3D 模型</title>
-<meta name="description" content="藍眼白球蟒和鬆獅蜥，可以用手指轉動、放大。球蟒會探索、縮球、放鬆、爬行，還會捲成躲避屋，按暫停可以存成 3MF 列印檔。">
+<meta name="description" content="藍眼白球蟒和鬆獅蜥，可以用手指轉動、放大。球蟒會探索、縮球、放鬆、爬行，還會捲成躲避屋，按暫停可以存成 3MF 列印檔。商品區有 3D 列印的球蟒造型躲避屋。">
 <meta name="robots" content="noindex">
-<meta property="og:type" content="website"><meta property="og:title" content="爬蟲 3D 模型"><meta property="og:description" content="藍眼白球蟒和鬆獅蜥，可以用手指轉動、放大。球蟒會探索、縮球、放鬆、爬行，還會捲成躲避屋，按暫停可以存成 3MF 列印檔。"><meta property="og:url" content="https://xuanen1109.github.io/ball-python-3d/">
+<meta property="og:type" content="website"><meta property="og:title" content="爬蟲 3D 模型"><meta property="og:description" content="藍眼白球蟒和鬆獅蜥，可以用手指轉動、放大。球蟒會探索、縮球、放鬆、爬行，還會捲成躲避屋，按暫停可以存成 3MF 列印檔。商品區有 3D 列印的球蟒造型躲避屋。"><meta property="og:url" content="https://xuanen1109.github.io/ball-python-3d/">
 <meta property="og:image" content="https://xuanen1109.github.io/ball-python-3d/preview.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
 </head><body>
@@ -17,9 +17,11 @@ body{margin:0;background:var(--deep);color:var(--ink);font:500 16px/1.4 "PingFan
 #cards{display:grid;gap:12px;grid-auto-rows:minmax(150px,1fr);width:100%;max-width:1240px;margin:auto;height:100%;max-height:900px}
 .card{position:relative;overflow:hidden;border-radius:16px;background:#30393d;color:var(--ink);text-decoration:none;-webkit-tap-highlight-color:transparent}
 .card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.card b{position:absolute;left:0;bottom:0;right:0;padding:40px 18px 14px;font-size:22px;line-height:1.3;background:linear-gradient(#10181b00,#10181bb8)}
+.card b{position:absolute;left:0;bottom:0;right:0;padding:40px 18px 14px;font-size:22px;line-height:1.3;background:linear-gradient(#10181b00,#10181bb8)}.card[href="#goods"]{background:#dbe1e5}.card[href="#goods"] b{color:#1b2327;background:linear-gradient(#e0e5e900,#e0e5e9e6 70%)}
+.card small{display:block;font-size:14px;font-weight:500}@media(max-height:600px) and (max-aspect-ratio:1/1){.card small{display:none}}
 .card:active img{opacity:.85}
-@media(min-aspect-ratio:1/1){#cards{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}}
+@media(min-width:600px) and (max-aspect-ratio:1/1){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card:last-child{grid-column:1/-1}}
+@media(min-aspect-ratio:1/1){#menu{--w:min(1240px,calc((100vh - 128px)*3 + 24px));grid-template-rows:auto auto;align-content:center}#menu h1,#cards{width:100%;max-width:var(--w);margin:0 auto}#cards{height:auto;max-height:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-auto-rows:auto}.card{aspect-ratio:1/1}}/* 橫的螢幕：三張方的排一排，圖才不會被切掉 */
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0;transition:opacity .18s linear}
 #back{position:absolute;z-index:2;left:0;top:0;display:flex;align-items:center;gap:6px;min-height:44px;margin:calc(8px + env(safe-area-inset-top,0px)) 0 0 max(8px,env(safe-area-inset-left,0px));padding:0 10px 0 4px;color:var(--ink);text-decoration:none;font-size:20px;font-weight:700;line-height:1.2;text-shadow:0 1px 6px #0009;-webkit-tap-highlight-color:transparent}/* 左上角：箭頭加名字，按了回選單 */
 #back svg{width:26px;height:26px;flex:none;filter:drop-shadow(0 1px 3px #0009)}#back:not([href]){pointer-events:none;padding-left:8px}#back:not([href]) svg{display:none}
@@ -40,16 +42,25 @@ button[aria-pressed=true]{background:var(--eye);color:#10181b;font-weight:700}
 #top button{padding:0 16px;background:#14191bd9}
 #top button:active{background:#3a464a}
 #top [aria-pressed=true]{background:var(--eye)}
+/* 商品區：白底，像店裡的商品頁 */
+.shop{--deep:#dfe5e8;--ink:#1b2327;--soft:#5b686e;--panel:#fff;--eye:#a9cfe6}
+.shop #stage::before{display:none}.shop #back{text-shadow:none}.shop #back svg{filter:none}.shop #hint{color:#f3f5f5}.shop .track{background:#c9d1d5}.shop #bar{background:#4f8fb8}
+.shop button{background:#e9edef}.shop button:active{background:#d6dde0}.shop #top button{background:#fff}.shop button[aria-pressed=true],.shop #top [aria-pressed=true]{background:var(--eye)}
+.item h2{margin:0;font-size:19px;line-height:1.35}.item dl{margin:4px 0 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:1px 12px;font-size:clamp(12.5px,3.6vw,14px);line-height:1.55}.item dt{color:var(--soft)}.item dd{margin:0;text-wrap:pretty}
+.shop .panel{gap:12px}.shop .panel .b{order:-1;grid-template-columns:repeat(5,minmax(0,1fr))}/* 圖、角度、說明；claude.ai 的留言鈕在右下角，按鈕放上面才不會被蓋到 */.shop .panel .b button{font-size:clamp(13px,3.9vw,15px);padding:0 1px}
 button:focus-visible,.card:focus-visible,#back:focus-visible{outline:3px solid #fff;outline-offset:2px}
-@media(min-width:760px){.panel{grid-template-columns:minmax(max-content,5fr) minmax(max-content,7fr);gap:28px;padding:14px max(68px,calc(50% - 470px)) calc(14px + env(safe-area-inset-bottom,0px)) max(24px,calc(50% - 470px))}.b{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr)}#top{top:calc(14px + env(safe-area-inset-top,0px));right:max(24px,env(safe-area-inset-right,0px))}#back{font-size:24px;margin-top:calc(14px + env(safe-area-inset-top,0px));margin-left:max(14px,env(safe-area-inset-left,0px))}#menu{padding:24px;gap:18px}#menu h1{font-size:26px;width:100%;max-width:1240px;margin:0 auto}.one{grid-template-columns:minmax(0,760px)!important;justify-content:center}}
+@media(min-width:760px){.panel{grid-template-columns:minmax(max-content,5fr) minmax(max-content,7fr);gap:28px;padding:14px max(68px,calc(50% - 470px)) calc(14px + env(safe-area-inset-bottom,0px)) max(24px,calc(50% - 470px))}.b{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr)}#top{top:calc(14px + env(safe-area-inset-top,0px));right:max(24px,env(safe-area-inset-right,0px))}#back{font-size:24px;margin-top:calc(14px + env(safe-area-inset-top,0px));margin-left:max(14px,env(safe-area-inset-left,0px))}#menu{padding:24px;gap:18px}#menu h1{font-size:26px}.one{grid-template-columns:minmax(0,760px)!important;justify-content:center}}
 @media(max-width:759px){.one{grid-template-columns:minmax(0,1fr)!important}}
 @media(max-height:480px){.panel{grid-template-columns:minmax(max-content,5fr) minmax(max-content,7fr);gap:12px;padding-right:68px}.b{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr)}button{min-height:40px}}
 @media(max-height:480px) and (max-width:759px){.row{grid-template-columns:minmax(0,1fr)}.row>span{display:none}.panel button{font-size:14px;padding:0 1px}}
+@media(min-width:760px),(max-height:480px){.shop .panel{grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:24px}.shop .panel .b{order:0;width:100%;max-width:460px;justify-self:end}}
+@media(max-height:480px){.item h2{font-size:16px}.item dl{font-size:12.5px;line-height:1.45;margin-top:2px;gap:0 10px}}
 @media(prefers-reduced-motion:no-preference){button{transition:background .15s}}
 </style>
-<main id="menu"><h1>選擇物種</h1><div id="cards">
+<main id="menu"><h1>爬蟲 3D 模型</h1><div id="cards">
 <a class="card" href="#python"><img src="menu-python.jpg" alt=""><b>藍眼白球蟒</b></a>
 <a class="card" href="#dragon"><img src="menu-dragon.jpg" alt=""><b>鬆獅蜥</b></a>
+<a class="card" href="#goods"><img src="menu-goods.jpg" alt=""><b>商品區<small>3D 列印躲避屋</small></b></a>
 </div></main>
 <div id="stage" hidden><canvas id="c" tabindex="0"></canvas>
 <a id="back" href="#menu" title="回選單"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5"/></svg><span id="name"></span></a>
@@ -63,6 +74,10 @@ button:focus-visible,.card:focus-visible,#back:focus-visible{outline:3px solid #
 <nav class="panel one" data-for="dragon" aria-label="操作" hidden>
 <div class="row"><span>看</span><div class="b"><button data-w="all">全身</button><button data-w="head">頭</button><button data-w="beard">鬍子</button><button data-w="back">背</button><button data-w="belly">腹部</button><button data-w="foot">腳爪</button><button data-w="tail">尾巴</button></div></div>
 </nav>
+<nav class="panel" data-for="goods" aria-label="商品" hidden>
+<div class="item"><h2>藍眼白球蟒造型躲避屋</h2><dl><dt>尺寸</dt><dd>長 15、寬 13.4、高 7.4 公分，可放大再印</dd><dt>門口</dt><dd>直徑 2.8 公分，印成 25 公分長約 4.6 公分</dd><dt>列印</dt><dd>附門口的小支架，切片不用再開支撐</dd></dl></div>
+<div class="b"><button data-g="all">全身</button><button data-g="door">門口</button><button data-g="back">背面</button><button data-g="under">裡面</button><button data-g="prop" aria-pressed="false">小支架</button></div>
+</nav>
 <script>
 /* LINE、FB、IG、Threads 裡面的瀏覽器存不了檔案：按「存 3MF」時改用手機自己的瀏覽器打開 */
 {
@@ -75,6 +90,6 @@ button:focus-visible,.card:focus-visible,#back:focus-visible{outline:3px solid #
   }, true);
 }
 </script>
-<script src="viewer.js?v=b9478f5f"></script>
+<script src="viewer.js?v=67e2203c"></script>
 
 </body></html>
