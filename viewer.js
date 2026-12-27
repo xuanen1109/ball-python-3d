@@ -4267,7 +4267,147 @@ const Print = (() => {
     return { air: rest ? 0 : air, place, close: (i, j) => { const a = i / 3, b = j / 3, x = a | 0, y = b | 0, u = a - x, v = b - y, X = Math.min(A - 1, x + 1), Y = (y + 1) % C; return (grow[x * C + y] * (1 - v) + grow[x * C + Y] * v) * (1 - u) + (grow[X * C + y] * (1 - v) + grow[X * C + Y] * v) * u; } };
   }
 
-  function shell(meshes, V) {                                                                          // 照現在的姿勢做出身體（一個封閉的殼）和眼睛
+  /* 頭抬高的姿勢：在頭和脖子底下放一支小支架，印好折掉。一道薄牆順著脖子走，兩邊有橫肋，頂端順著下巴的形狀，隔 0.2 到 0.4 公釐不黏住。
+     支架自己不用支撐：從平台往上長，往外斜不超過 45 度；遇到身體、尾巴就從上面繞過去，離 0.9 公釐以上。A 是換成公釐以後的身體。撐到的不到六成就不放（回傳 null）。 */
+  function prop(A, rx) {
+    const rows = rx.length, G = .25, D = .5, T = .9, AWAY = .9, mid = []; let first = rows, run = 0;
+    for (let i = rows - 1; i > 0; i--) {      // 從鼻尖往回找，抬起來的是哪一段：離平台不到 6 公釐的，切片軟體自己的支撐就夠
+      const c = [0, 0, 0]; let low = 99, m = 0; for (let j = 0; j < COLS; j++) { const z = A[(i * COLS + j) * 3 + 2]; c[2] += z / COLS; low = Math.min(low, z); }
+      for (let j = 0; j < COLS; j++) { const q = (i * COLS + j) * 3; if (A[q + 2] > low + .35 * (c[2] - low) + 1e-4) continue; c[0] += A[q]; c[1] += A[q + 1]; m++; } c[0] /= m; c[1] /= m;      // 走最低的那條線
+      if (mid.length) run += Math.hypot(...c.map((v, e) => v - mid[mid.length - 1][e])); if (low < 6 || run > 180) break; mid.push(c); first = i;
+    }
+    if (run < 15) return null;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let q = first * COLS * 3; q < rows * COLS * 3; q += 3) { x0 = Math.min(x0, A[q] - 1); x1 = Math.max(x1, A[q] + 1); y0 = Math.min(y0, A[q + 1] - 1); y1 = Math.max(y1, A[q + 1] + 1); }
+    const W = Math.ceil((x1 - x0) / G) + 1, H = Math.ceil((y1 - y0) / G) + 1, skin = new Float32Array(W * H).fill(99), N = Math.ceil(SIZE / D) + 9, top = new Float32Array(N * N).fill(-1);
+    for (let i = first; i < rows - 1; i++) for (let j = 0; j < COLS; j++) { const a = i * COLS + j, b = a + COLS, c = i * COLS + (j + 1) % COLS, d = c + COLS; for (const t of [[a, b, d], [a, d, c]]) {      // 底面每一小格的高度
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = t.flatMap(q => [(A[q * 3] - x0) / G, (A[q * 3 + 1] - y0) / G, A[q * 3 + 2]]), k = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (Math.abs(k) < 1e-9) continue;
+      for (let y = Math.ceil(Math.min(ay, by, cy)); y <= Math.max(ay, by, cy); y++) for (let x = Math.ceil(Math.min(ax, bx, cx)); x <= Math.max(ax, bx, cx); x++) { const u = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / k, v = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / k; if (u < -1e-6 || v < -1e-6 || u + v > 1.000001) continue; skin[y * W + x] = Math.min(skin[y * W + x], az + (bz - az) * u + (cz - az) * v); }
+    } }
+    for (let q = 0; q < first * COLS * 3; q += 3) { const k = (A[q + 1] / D + 4 | 0) * N + (A[q] / D + 4 | 0); top[k] = Math.max(top[k], A[q + 2]); }      // 其他的身體有多高
+    const under = (x, y) => { const i = Math.round((x - x0) / G), j = Math.round((y - y0) / G); return i < 0 || j < 0 || i >= W || j >= H ? 99 : skin[j * W + i]; };
+    const steep = (x, y) => { const a = under(x + .5, y), b = under(x - .5, y), c = under(x, y + .5), d = under(x, y - .5); return Math.max(a, b, c, d) > 98 ? 9 : Math.hypot(a - b, c - d); };      // 往旁邊 1 公釐，底面高多少
+    const exact = (x, y) => { const u = (x - x0) / G, v = (y - y0) / G, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i > W - 2 || j > H - 2) return 99; const a = skin[j * W + i], b = skin[j * W + i + 1], c = skin[(j + 1) * W + i], d = skin[(j + 1) * W + i + 1]; if (Math.max(a, b, c, d) > 98) return Math.min(a, b, c, d); const p = u - i, q = v - j; return (a * (1 - p) + b * p) * (1 - q) + (c * (1 - p) + d * p) * q; };
+    const roof = (x, y, ax, ay) => { const c = steep(x, y), a = c > .8 ? 3 : 2, b = c > .8 ? 2 : 1; let z = 99; for (let k = -a; k <= a; k++) for (let m = -b; m <= b; m++) z = Math.min(z, under(x + G * (ax * k - ay * m), y + G * (ay * k + ax * m))); return z - Math.max(.1, .35 * Math.min(2, c)); };      // 頂端：附近最低的底面再往下一點；陡的地方不用托，退多一點
+    const wall = (x, y, r) => { let z = -1; for (let j = Math.floor((y - r) / D) + 4; j <= Math.floor((y + r) / D) + 4; j++) for (let i = Math.floor((x - r) / D) + 4; i <= Math.floor((x + r) / D) + 4; i++) if (i >= 0 && j >= 0 && i < N && j < N) z = Math.max(z, top[j * N + i]); return z; };
+    const line = [], soft = mid.map((_, i) => { const a = mid.slice(Math.max(0, i - 9), i + 10); return [0, 1].map(e => a.reduce((s, c) => s + c[e], 0) / a.length); });      // 牆走的路：脖子中線投影到平台，每 0.5 公釐一點
+    for (let i = 1, left = 0; i < soft.length; i++) { const [a, b] = [soft[i - 1], soft[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (; left < l; left += D) line.push([a[0] + (b[0] - a[0]) * left / l, a[1] + (b[1] - a[1]) * left / l]); left -= l; }
+    const n = line.length, way = line.map((_, i) => { const a = line[Math.max(0, i - 4)], b = line[Math.min(n - 1, i + 4)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; });
+    const hi = line.map(([x, y], i) => roof(x, y, way[i][1], -way[i][0])), bar = line.map(([x, y]) => wall(x, y, T / 2 + AWAY)), lo = bar.map(b => b < 0 ? 0 : 1e9), good = i => hi[i] - lo[i] >= 1.5 && hi[i] < 90 && hi[i] > 5.5;
+    for (const [s, e, d] of [[1, n, 1], [n - 2, -1, -1]]) for (let i = s; i !== e; i += d) if (bar[i] >= 0 && good(i - d)) lo[i] = Math.min(lo[i], Math.max(lo[i - d] + D, bar[i] + AWAY));
+    const V = [], F = [], held = new Uint8Array(W * H), hold = (x, y) => { for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) { const a = Math.round((x - x0) / G) + i, b = Math.round((y - y0) / G) + j; if (i * i + j * j < 50 && a >= 0 && b >= 0 && a < W && b < H) held[b * W + a] = 1; } };
+    const sweep = list => {      // 一片一片的板子：每一站四個角，頭尾封起來
+      if (list.length < 2) return; const o = V.length / 3, m = list.length;
+      for (let turn = 0, fix = true; fix && turn < 5; turn++) { fix = false; for (let i = 1; i < m; i++) {      // 頂端每一段都精確量過：離底面至少 0.2 公釐，斜的再多一點，旁邊也不可以擦到；哪一頭太近就退哪一頭
+        const p = list[i - 1], q = list[i]; for (let t = i > 1 ? 0 : -.5; t <= (i < m - 1 ? 1 : 1.5); t += .25) for (const k of [-1.55, -1, -.5, 0, .5, 1, 1.55]) {
+          const [x, y, rx, ry, w, , z] = p.map((v, e) => v + (q[e] - v) * t), room = exact(x + rx * w * k, y + ry * w * k) - z; if (room > .5) continue; const over = (Math.abs(k) > 1 || t < 0 || t > 1 ? .05 : .2 + .1 * Math.min(3, steep(x, y))) - room; if (over < .001) continue;
+          const b = Math.max(0, Math.min(1, t)), a = 1 - b, d = over / (a * a + b * b); p[6] -= d * a; q[6] -= d * b; fix = true;
+        }
+      } } for (const [x, y, rx, ry, w, a, b] of list) V.push(x - rx * w, y - ry * w, a, x + rx * w, y + ry * w, a, x + rx * w, y + ry * w, b, x - rx * w, y - ry * w, b);
+      for (let i = 0; i < m - 1; i++) for (let k = 0; k < 4; k++) { const p = o + i * 4 + k, q = o + i * 4 + (k + 1) % 4; F.push(p, p + 4, q + 4, p, q + 4, q); } const e = o + m * 4 - 4; F.push(o, o + 1, o + 2, o, o + 2, o + 3, e, e + 2, e + 1, e, e + 3, e + 2);
+    };
+    for (let s = 0; s < n; s++) {
+      if (!good(s)) continue; let e = s; while (e + 1 < n && good(e + 1)) e++; let feet = 0; for (let i = s; i <= e; i++) feet += lo[i] === 0; if (feet * D < 8) { s = e; continue; }      // 站在平台上的不到 8 公釐會倒，不要
+      const at = i => [...line[i], way[i][1], -way[i][0]]; sweep(Array.from({ length: e - s + 1 }, (_, k) => [...at(s + k), T / 2, lo[s + k], hi[s + k]])); for (let i = s; i <= e; i++) hold(...line[i]);
+      for (let i = s, a = -1; i <= e + 1; i++) { const free = i <= e && lo[i] === 0 && wall(...line[i], 3 + AWAY) < 0; if (free && a < 0) a = i; if (!free && a >= 0) { sweep(Array.from({ length: i - a }, (_, k) => [...at(a + k), 3, 0, .8])); a = -1; } }      // 底下加寬，黏得住平台
+      for (let i = s + 1, c = 0; i <= e; i += 4, c++) {      // 橫肋：每 2 公釐一片，托住兩邊；每四片有一片站到平台，底下撐開才不會晃
+        const [px, py] = line[i], [tx, ty] = way[i], full = c % 4 === 0, b0 = full ? lo[i] : Math.max(lo[i], hi[i] - 5.5), foot = [];
+        const arm = [-1, 1].map(d => {
+          const at = u => [px + ty * u * d, py - tx * u * d], tops = []; let far = 0, open = true; for (let u = D; u <= 9; u += D) { const [x, y] = at(u), z = roof(x, y, tx, ty); tops.push(z); if (z > 90) open = false; else if (open && steep(x, y) < 1.1) far = u; }      // 托到最外面那塊平的為止
+          const out = []; let a = b0, last = hi[i]; for (let u = D; u <= (full ? Math.max(7, far) : far); u += D) {
+            const [x, y] = at(u), b = wall(x, y, T / 2 + AWAY), z = u <= far ? tops[u / D - 1] : Math.min(tops[u / D - 1], last - D * 2); a = a === 0 && b < 0 ? 0 : Math.max(a + D, b + AWAY); if (z - a < .8) break;
+            last = z; out.push([x, y, -tx, -ty, T / 2, a, z]); if (u <= far) hold(x, y); if (a === 0 && wall(x, y, 2 + AWAY) < 0) foot.push([u * d, x, y]);
+          } return out; });
+        sweep([...arm[0].reverse(), [px, py, -tx, -ty, T / 2, b0, hi[i]], ...arm[1]]); if (b0 === 0) foot.push([0, px, py]);
+        sweep(foot.sort((a, b) => a[0] - b[0]).filter((f, k, l) => !k || f[0] - l[k - 1][0] < D * 1.5).map(([, x, y]) => [x, y, -tx, -ty, 2, 0, .8]));
+      }
+      s = e;
+    }
+    let need = 0, got = 0; for (let j = 2; j < H - 2; j += 2) for (let i = 2; i < W - 2; i += 2) { const z = skin[j * W + i]; if (z > 98 || z < 8 || steep(x0 + i * G, y0 + j * G) > .84) continue; need++; got += held[j * W + i]; }
+    return need && got / need > .6 ? { V, T: F, got: got / need } : null;
+  }
+
+  /* 躲避屋的裡面：存檔時才換成平滑的圓頂，外面看得到的皮不動，畫面上的動畫也不會變。
+     牠盤好的樣子每次都一樣，所以圓頂是事先照那個樣子算好的，存成下面這串數字（重算的程式在 工具/躲避屋圓頂）。這次的樣子對不起來就不做，照原樣存。
+     每 3 度一條、從中心往外 14 點：B 圓頂的腳、P 填滿到哪裡、C 圓頂的高度、T 填滿到多高；lift 門口靠地面那頭的底有多高；ref 身體 11 圈的中心，用來對位置 */
+  const DOME = (raw => {
+    let i = 0; const num = big => { const q = i * 1.5 | 0, a = raw.charCodeAt(q), b = raw.charCodeAt(q + 1), v = i++ & 1 ? (a & 15) << 8 | b : a << 4 | b >> 4; return v / 4095 * big; }, some = (n, big) => Array.from({ length: n }, () => num(big)), many = () => Array.from({ length: 14 }, () => some(120, 72));
+    return { mid: [69.5, 64], sig: [0, .12, .24, .36, .47, .57, .66, .74, .81, .87, .92, .956, .98, 1], door: [32, 68], left: 652, B: some(120, 72), P: some(120, 72), C: many(), T: many(), lift: some(61, 72), ref: Array.from({ length: 11 }, () => some(3, 150)) };
+  })(atob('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'));
+  function dome(A, rows) {
+    const { mid: [mx, my], sig, door, left, B, P, C, T, lift, ref } = DOME, SEC = B.length, DEG = 180 / Math.PI, sum = (a, f) => a.reduce((s, v, i) => s + f(v, i), 0), R = sig.length;
+    const core = i => { const c = [0, 0, 0]; for (let j = 0; j < COLS; j++) for (let e = 0; e < 3; e++) c[e] += A[(i * COLS + j) * 3 + e] / COLS; return c; }, now = ref.map((_, i) => core(200 + i * 100)), n = ref.length;
+    /* 1. 這次的樣子和算好的樣子對起來：可能左右相反、轉了方向、大小差一點 */
+    let fit = null; for (const m of [1, -1]) {
+      const a = [0, 1].map(e => sum(ref, v => v[e] * (e ? 1 : m)) / n), b = [0, 1].map(e => sum(now, v => v[e]) / n); let c = 0, s = 0, q = 0;
+      ref.forEach((v, i) => { const x = v[0] * m - a[0], y = v[1] - a[1], u = now[i][0] - b[0], w = now[i][1] - b[1]; c += x * u + y * w; s += x * w - y * u; q += x * x + y * y; }); const k = Math.hypot(c, s) / q; c /= q * k; s /= q * k;
+      const to = (x, y, z) => { x = x * m - a[0]; y -= a[1]; return [b[0] + k * (c * x - s * y), b[1] + k * (s * x + c * y), z * k]; }, back = (x, y) => { x = (x - b[0]) / k; y = (y - b[1]) / k; return [(c * x + s * y + a[0]) * m, c * y - s * x + a[1]]; };
+      const off = Math.max(...ref.map((v, i) => Math.hypot(...to(...v).map((w, e) => w - now[i][e])))); if (!fit || off < fit.off) fit = { off, k, to, back };
+    }
+    if (!(fit.off < .6)) return null; const { k, to, back } = fit;
+    const skin = new Float32Array(930 * COLS), soft7 = new Float32Array(940 * COLS); for (let i = 0; i < 940; i++) for (let j = 0; j < COLS; j++) for (let t = -7; t <= 7; t++) soft7[i * COLS + j] += A[(i * COLS + (j + t + COLS) % COLS) * 3 + 2] / 15;
+    for (let j = 0; j < COLS; j++) for (let i = 2; i < 930; i++) { const w = Math.min(8, i); let s = 0; for (let t = -w; t <= w; t++) s += soft7[(i + t) * COLS + j]; skin[i * COLS + j] = A[(i * COLS + j) * 3 + 2] - s / (w * 2 + 1); }      // 鱗片的起伏（包括一節一節的腹鱗），皮搬動以後還要留著
+    /* 2. 朝下的皮太平會懸空：從皮彎到太平的那一點開始，底下改成斜面，那一點以上完全不動。
+       三個地方：趴平台的整段、門口上緣靠在尾巴上的那頭、脖子那圈掛在外面的那段 */
+    const mean = (a, w) => a.map((_, i) => { let s = 0, m = 0; for (let j = Math.max(0, i - w); j <= Math.min(a.length - 1, i + w); j++) if (a[j] != null) { s += a[j]; m++; } return m ? s / m : null; });
+    for (const [from, end, one, lean, slope, base] of [[2, 713, 0, 38, 1, i => i < left ? 0 : lift[i - left]], [840, 906, 1, 36, .72], [1258, 1400, 1, 38, 1]]) {
+      const side = [], U = [], limit = Math.tan(lean / DEG);
+      for (let i = from; i < end; i++) {      // 一圈一圈先抹順，找出從哪裡開始太平
+        const c = core(i), a = core(Math.max(0, i - 4)), b = core(i + 4), l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, o = back(c[0], c[1]), p = back(c[0] + nx, c[1] + ny), out = Math.sign((p[0] - o[0]) * (o[0] - mx) + (p[1] - o[1]) * (o[1] - my));
+        const u = new Float32Array(COLS), z = new Float32Array(COLS), su = new Float32Array(COLS), sz = new Float32Array(COLS); let low = 0; for (let j = 0; j < COLS; j++) { const q = (i * COLS + j) * 3; u[j] = (A[q] - c[0]) * nx + (A[q + 1] - c[1]) * ny; z[j] = A[q + 2]; }
+        for (let j = 0; j < COLS; j++) { for (let k = -7; k <= 7; k++) { su[j] += u[(j + k + COLS) % COLS] / 15; sz[j] += z[(j + k + COLS) % COLS] / 15; } } for (let j = 0; j < COLS; j++) if (sz[j] < sz[low]) low = j;
+        U.push([su, sz]); side.push([1, -1].map(s => { if (one && s !== out) return null; const d = su[(low + 20) % COLS] * s > su[low] * s ? 1 : -1; let j = low, k = 0; while (k < 110) { const n = (j + d * 3 + COLS) % COLS, du = (su[n] - su[j]) * s, dz = sz[n] - sz[j]; if (k > 6 && dz > 0 && dz > limit * Math.max(0, du) || k > 6 && du <= 0) break; j = (j + d + COLS) % COLS; k++; } return [su[j] * s, sz[j], low, d, k]; }));
+      }
+      for (const s of [0, 1]) {
+        if (!side.some(v => v[s])) continue; const uu = mean(side.map(v => v[s] && v[s][0]), 8), zz = mean(side.map(v => v[s] && v[s][1]), 8), sg = s ? -1 : 1;
+        for (let i = from; i < end; i++) {
+          const v = side[i - from][s]; if (!v) continue; const [, , low, d, m] = v, u0 = uu[i - from], z0 = zz[i - from], [su, sz] = U[i - from], floor = base ? base(i) * k : sz[low] - 6;
+          for (let t = one ? -70 : 0; t < m + 12; t++) { const j = (low + d * t + COLS * 2) % COLS, q = (i * COLS + j) * 3, u = su[j] * sg; if (u >= u0) continue; const bump = base ? skin[i * COLS + j] : A[q + 2] - sz[j], z = Math.max(floor + (base ? bump * Math.min(1, floor / 3 / k) : 0), z0 - (u0 - u) * slope + bump), w = base || t > 0 ? 1 : Math.max(0, 1 - (sz[j] - sz[low]) / 3 / k); if (z < A[q + 2]) A[q + 2] += (z - A[q + 2]) * w; }      // 脖子那圈的內側從上面看得到，只補最底下 3 公釐
+        }
+      }
+    }
+    /* 3. 身體跑進圓頂裡的部分，往上推到圓頂上 */
+    const turn = (x, y) => (Math.atan2(y - my, x - mx) * DEG + 360) % 360, open = i => i >= door[0] && i <= door[1], mix = (tab, th) => { const f = th * SEC / 360, i = Math.floor(f) % SEC, t = f - Math.floor(f); return tab[i] * (1 - t) + tab[(i + 1) % SEC] * t; };
+    const at = (r, th, tab, len) => { const s = Math.min(1, r / mix(len, th)); let q = 0; while (q < sig.length - 2 && s > sig[q + 1]) q++; const w = (s - sig[q]) / (sig[q + 1] - sig[q]); return mix(tab[q], th) * (1 - w) + mix(tab[q + 1], th) * w; };      // 離中心 r、方向 th 的高度
+    for (let i = 2; i < 1290; i++) for (let j = 0; j < COLS; j++) {
+      const q = (i * COLS + j) * 3, z = A[q + 2] / k; if (z > 50) continue; const [x, y] = back(A[q], A[q + 1]); let r = Math.hypot(x - mx, y - my); if (r > 64) continue;
+      const th = turn(x, y), s = Math.floor(th * SEC / 360), b = mix(B, th);
+      if (i < 330 && th > 66 && th < 200) {      // 尾巴不動；根部那一小段從牆裡慢慢露出來
+        const c = b + .4 - Math.max(0, th - 80) / 3; if (th < 93.5 && r < c) { const n = r + (c - r) * Math.min(1, (th - 66) / 14), [u, v] = to(mx + (x - mx) * n / r, my + (y - my) * n / r, 0); A[q] = u; A[q + 1] = v; r = n; } if (th >= 80) continue;
+      }
+      const p = mix(P, th), show = Math.min(1, Math.max(0, (r - p) / 3));
+      if (i < 240 && r > 44 || r > b + (open(s) && open(s + 1) ? 0 : 1)) continue;
+      const h = at(r, th, C, B) + Math.min(1, Math.max(0, (p - r) / 3)); const bump = i >= left && i < 930 ? skin[i * COLS + j] * Math.min(show, h / 3) : 0; if (z * k - bump < h * k) A[q + 2] = h * k + bump;
+    }
+    /* 4. 圓頂的內牆：一片封閉的厚殼，把一圈一圈之間的縫和推過的痕跡都蓋住 */
+    const V = [], F = [], N = SEC * 2, M = R * 2, put = (r, th, z) => { const a = th / DEG; V.push(...to(mx + r * Math.cos(a), my + r * Math.sin(a), z)); }; put(0, 0, C[0][0]); put(0, 0, T[0][0]);
+    for (let a = 0; a < N; a++) {
+      const th = a * 360 / N, p = mix(P, th), b = mix(B, th), g = open(a >> 1) || open((a + 1) >> 1), e = g ? p : b, low = s => at(e * s, th, C, B), high = s => at(p * s, th, T, P);
+      for (let s = 1; s < R; s++) put(e * sig[s], th, low(sig[s]) + (g ? .02 : 0)); if (g) for (const w of [.04, .08]) put(p, th, low(1) + (high(1) - low(1)) * w); else { put(b, th, .03); put(p, th, .03); } for (let s = R - 1; s > 0; s--) put(p * sig[s], th, high(sig[s]));
+    }
+    for (let a = 0; a < N; a++) { const o = 2 + a * M, p = 2 + (a + 1) % N * M; F.push(0, p, o, 1, o + M - 1, p + M - 1); for (let s = 0; s < M - 1; s++) F.push(o + s, p + s, p + s + 1, o + s, p + s + 1, o + s + 1); }
+    let vol = 0; for (let t = 0; t < F.length; t += 3) { const [a, b, c] = [F[t] * 3, F[t + 1] * 3, F[t + 2] * 3]; vol += V[a] * (V[b + 1] * V[c + 2] - V[b + 2] * V[c + 1]) - V[a + 1] * (V[b] * V[c + 2] - V[b + 2] * V[c]) + V[a + 2] * (V[b] * V[c + 1] - V[b + 1] * V[c]); } if (vol < 0) for (let t = 0; t < F.length; t += 3) [F[t + 1], F[t + 2]] = [F[t + 2], F[t + 1]];      // 左右相反的時候裡外也會反，翻回來
+    /* 5. 門口上緣底下的小支架：一道薄牆跟著上緣的鱗片起伏，每一點都離蛇身 0.22 公釐（剛好一層）不黏住，裡面那側有幾片斜肋撐著；靠尾巴那頭站在尾巴上。印好從門口往外拉 */
+    const S = [], I = [], from = 95, step = .5, air = .22, half = .45, n2 = 214, path = Array.from({ length: n2 }, (_, t) => { const th = from + t * step, r = mix(B, th) - .6; return [...to(mx + r * Math.cos(th / DEG), my + r * Math.sin(th / DEG), 0).slice(0, 2), 99, 0]; }), [hx, hy] = to(mx, my, 0);
+    const across = path.map(([x, y], t) => { const a = path[Math.max(0, t - 2)], b = path[Math.min(n2 - 1, t + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = (b[1] - a[1]) / l, v = (a[0] - b[0]) / l, s = (hx - x) * u + (hy - y) * v < 0 ? -1 : 1; return [u * s, v * s]; });      // 朝裡面的方向
+    const touch = (i0, i1, top, wide, reach, hit) => {      // 這幾圈皮上的每一小格，落在薄牆（半寬 wide）旁邊 reach 以內的都報出來
+      for (let i = i0; i < i1; i++) for (let j = 0; j < COLS; j++) {
+        const a = (i * COLS + j) * 3, b = (i * COLS + (j + 1) % COLS) * 3, n = COLS * 3; if (A[a + 2] > top * k) continue; const [x, y] = back(A[a], A[a + 1]), th = turn(x, y), f = (th - from) / step, d = mix(B, th) - Math.hypot(x - mx, y - my); if (f < -6 || f > n2 + 6 || d < -4 || d > 5) continue;
+        for (let e = 0; e < 9; e++) {
+          const u = e % 3 / 3, v = (e / 3 | 0) / 3, [px, py, pz] = [0, 1, 2].map(m => (A[a + m] * (1 - u) + A[b + m] * u) * (1 - v) + (A[a + n + m] * (1 - u) + A[b + n + m] * u) * v);
+          for (let t = Math.max(0, Math.floor(f) - 4); t <= Math.min(n2 - 1, f + 5); t++) { const [gx, gy] = path[t], [cx, cy] = across[t], dx = px - gx, dy = py - gy, s = Math.hypot(Math.max(0, Math.abs(dx * cy - dy * cx) - .3), Math.max(0, Math.abs(dx * cx + dy * cy) - wide)); if (s < reach) hit(t, Math.sqrt(reach * reach - s * s), pz); }
+        }
+      }
+    };
+    let flat = 0; touch(left, 906, 32, half, air, (t, s, z) => { path[t][2] = Math.min(path[t][2], z - s); }); touch(2, 330, 24, half, air, (t, s, z) => { path[t][3] = Math.max(path[t][3], z + s); }); touch(2, 330, 2, 2, .5, t => { flat = Math.max(flat, t + 2); });
+    path.forEach((p, t) => { if (p[2] > 90) p[2] = at(1e3, from + t * step, C, B) * k - .5; }); while (path[path.length - 1][2] < .8) path.pop(); let head = 0; while (path[head][2] - path[head][3] < .8) head++; head += 2; path.splice(0, head); across.splice(0, head); flat = Math.max(0, flat - head); const tall = h => { let i = path.length - 1; while (i && path[i][2] <= h) i--; return i; };
+    const bar = list => { const o = S.length / 3, m = list.length; for (const [x, y, u, v, w, h, b = 0] of list) S.push(x - u * w, y - v * w, b, x + u * w, y + v * w, b, x + u * w, y + v * w, h, x - u * w, y - v * w, h); const [p, q, r] = [S.slice(o * 3, o * 3 + 3), S.slice(o * 3 + 3, o * 3 + 6), S.slice(o * 3 + 12, o * 3 + 15)], flip = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) > 0, tri = (a, b, c) => flip ? I.push(a, c, b) : I.push(a, b, c);
+      for (let i = 0; i < m - 1; i++) for (let c = 0; c < 4; c++) { const p = o + i * 4 + c, q = o + i * 4 + (c + 1) % 4; tri(p, q + 4, p + 4); tri(p, q, q + 4); } const e = o + m * 4 - 4; tri(o, o + 2, o + 1); tri(o, o + 3, o + 2); tri(e, e + 1, e + 2); tri(e, e + 2, e + 3); };
+    bar(path.map(([x, y, z, b], t) => [x, y, ...across[t], .45, z, b])); bar(path.slice(flat, tall(3)).map(([x, y], t) => [x, y, ...across[t + flat], 2, .6]));
+    for (let t = flat + 6; t < tall(5); t += 30) { const [x, y, z] = path[t], [u, v] = across[t], deep = Math.min(7, z * .4); bar(Array.from({ length: 9 }, (_, i) => { const d = deep * i / 8; return [x + u * d, y + v * d, v, -u, .45, (z - 1.6) * (1 - i / 8) + 1]; })); }
+    return { V, F, off: fit.off, stand: { V: S, T: I } };
+  }
+
+  function shell(meshes, V, hide) {                                                                          // 照現在的姿勢做出身體（一個封閉的殼）和眼睛
     const { rows, rx, far, part, tri, b1, b2, rise } = grid, n = rows * COLS, at = new Float32Array((n + 2) * 3), up = new Float32Array(n * 3); let lo = [9e9, 9e9], hi = [-9e9, -9e9];
     for (let q = 0; q < n; q++) {
       if (part[q] === 255) continue; const v = V[part[q]], t = tri[q], a = v.I[t] * 3, b = v.I[t + 1] * 3, c = v.I[t + 2] * 3, s = b1[q], w = b2[q], g = 1 - s - w; let l = 0;
@@ -4298,7 +4438,10 @@ const Print = (() => {
       for (let j = 0; j < S; j++) { for (const s of [0, 1]) { const w = a.map(v => s ? -v : v); tri3(w, id(s, 0, 0), id(s, 1, j), id(s, 1, j + 1)); for (let i = 1; i < 5; i++) { tri3(w, id(s, i, j), id(s, i + 1, j), id(s, i + 1, j + 1)); tri3(w, id(s, i, j), id(s, i + 1, j + 1), id(s, i, j + 1)); } } const f = TAU * (j + .5) / S, w = x.map((v, k) => v * Math.cos(f) * 3 + y[k] * Math.sin(f)); tri3(w, id(0, 5, j), id(1, 5, j), id(1, 5, j + 1)); tri3(w, id(0, 5, j), id(1, 5, j + 1), id(0, 5, j + 1)); } }
     lo = [9e9, 9e9]; hi = [-9e9, -9e9]; for (const A of [at, P, ink.V]) for (let q = 0; q < A.length; q += 3) for (const [e, k] of [[0, 0], [2, 1]]) { lo[k] = Math.min(lo[k], A[q + e]); hi[k] = Math.max(hi[k], A[q + e]); } mm = SIZE / Math.max(hi[0] - lo[0], hi[1] - lo[1]);      // 鱗片、眼睛都加上去以後，才量最長邊
     const put = A => { for (let i = 0; i < A.length; i += 3) { const x = A[i], y = A[i + 1], z = A[i + 2]; A[i] = (x - lo[0]) * mm; A[i + 1] = (hi[1] - z) * mm; A[i + 2] = Math.max(0, y - FLAT) * mm; } return A; };      // 換成 z 朝上的公釐；貼著地板的底部切平，才黏得住印表機的平台
-    return { body: { V: put(at), T: T.subarray(0, m) }, eyes: { V: put(P), T: E }, ink: { V: put(ink.V), T: ink.T }, mm, air };
+    for (const v of [at, P, ink.V]) put(v);
+    const stand = air > 6 ? prop(at, rx) : null; if (stand) for (const e of [0, 1]) { let low = 0; for (let q = e; q < stand.V.length; q += 3) low = Math.min(low, stand.V[q]); if (low < 0) for (const v of [at, P, ink.V, stand.V]) for (let q = e; q < v.length; q += 3) v[q] -= low; }      // 支架伸出去的話整個移正，座標不要有負的
+    const body = { V: at, T: T.subarray(0, m) }, room = hide ? dome(at, rows) : null; if (room) { body.V = new Float32Array(at.length + room.V.length); body.V.set(at); body.V.set(room.V, at.length); body.T = new Uint32Array(m + room.F.length); body.T.set(T.subarray(0, m)); body.T.set(room.F.map(v => v + n + 2), m); }      // 盤好的躲避屋：裡面換成圓頂，兩片封閉的殼放在同一塊，切片軟體會合成一體
+    return { body, eyes: { V: P, T: E }, ink: { V: ink.V, T: ink.T }, prop: stand || room?.stand, room: !!room, mm, air };
   }
 
   /* ---- 寫成檔案（3MF 就是裝著 XML 的 zip） ---- */
@@ -4323,17 +4466,18 @@ const Print = (() => {
     p.put(text('</vertices><triangles>\n')); for (let i = 0; i < T.length; i += 3) { p.put(t0); p.int(T[i]); p.put(t1); p.int(T[i + 1]); p.put(t2); p.int(T[i + 2]); p.put(t3); if (i % 3000 === 0) { await p.room(); tell?.((V.length + i) / all); } else if (i % 24 === 0) await p.room(); } p.put(text('</triangles></mesh>')); await p.end();
   }
 
-  /** meshes：skin、hood、vent、head、cornea（眼睛放最後）。tell(0..1) 回報進度。回傳 { blob, mm }。 */
-  async function make(meshes, title, shot, tell) {
-    const now = meshes.map(posed); if (!grid) await scan(meshes, tell); tell?.(.2); await pause(); const { body, eyes, ink, mm, air } = shell(meshes, now); tell?.(.3); await pause();
+  /** meshes：skin、hood、vent、head、cornea（眼睛放最後）。tell(0..1) 回報進度。hide：躲避屋盤好了，裡面換成圓頂。回傳 { blob, mm, room… }。 */
+  async function make(meshes, title, shot, tell, hide) {
+    const now = meshes.map(posed); if (!grid) await scan(meshes, tell); tell?.(.2); await pause(); const { body, eyes, ink, prop, room, mm, air } = shell(meshes, now, hide); tell?.(.3); await pause();
     const once = s => w => w(typeof s === 'string' ? text(s) : s), rel = 'http://schemas.openxmlformats.org/package/2006/relationships';
     const files = [await entry('[Content_Types].xml', once(`<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="png" ContentType="image/png"/></Types>`)),
       await entry('_rels/.rels', once(`<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="${rel}"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>${shot ? `<Relationship Target="/Metadata/thumbnail.png" Id="rel1" Type="${rel}/metadata/thumbnail"/>` : ''}</Relationships>`)),
       await entry('3D/3dmodel.model', async w => {
         await w(text(`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="zh-TW" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Title">${title}</metadata><resources><basematerials id="1"><base name="白" displaycolor="#FAF6F1"/><base name="冰藍" displaycolor="#8FBFE0"/><base name="黑" displaycolor="#14161C"/></basematerials><object id="2" type="model" name="身體" pid="1" pindex="0">`));
-        await solid(w, body, k => tell?.(.3 + .69 * k)); await w(text('</object><object id="3" type="model" name="眼睛" pid="1" pindex="1">')); await solid(w, eyes); await w(text('</object><object id="4" type="model" name="瞳孔" pid="1" pindex="2">')); await solid(w, ink); await w(text(`</object><object id="5" type="model" name="${title}"><components><component objectid="2"/><component objectid="3"/><component objectid="4"/></components></object></resources><build><item objectid="5"/></build></model>`));
+        await solid(w, body, k => tell?.(.3 + .69 * k)); await w(text('</object><object id="3" type="model" name="眼睛" pid="1" pindex="1">')); await solid(w, eyes); await w(text('</object><object id="4" type="model" name="瞳孔" pid="1" pindex="2">')); await solid(w, ink); if (prop) { await w(text('</object><object id="6" type="model" name="支架（印好折掉）" pid="1" pindex="0">')); await solid(w, prop); }
+        await w(text(`</object><object id="5" type="model" name="${title}"><components><component objectid="2"/><component objectid="3"/><component objectid="4"/>${prop ? '<component objectid="6"/>' : ''}</components></object></resources><build><item objectid="5"/></build></model>`));
       })];
-    if (shot) files.push(await entry('Metadata/thumbnail.png', once(shot))); tell?.(1); return { blob: zip(files), mm, air, points: body.V.length / 3, faces: body.T.length / 3 };
+    if (shot) files.push(await entry('Metadata/thumbnail.png', once(shot))); tell?.(1); return { blob: zip(files), mm, air, prop: prop?.got, room, points: body.V.length / 3, faces: body.T.length / 3 };
   }
   return { make };
 })();
@@ -4592,7 +4736,7 @@ async function save3mf() {
   if (making) return; making = true; const b = $('#mf'), title = '藍眼白球蟒_' + ({ crawl: '爬行', explore: '探索', calm: '放鬆', den: '躲避屋' }[snake.mode] || '縮球'), tell = k => { if (dead) throw dead; b.textContent = `製作中 ${Math.round(k * 100)}%`; }; tell(0);      // 做到一半回選單就不做了
   try {
     const p = document.createElement('canvas'), n = p.width = p.height = 256, s = Math.min(canvas.width, canvas.height); gl.render(scene, cam); p.getContext('2d').drawImage(canvas, (canvas.width - s) / 2, (canvas.height - s) / 2, s, s, 0, 0, n, n); const shot = await new Promise(r => p.toBlob(r));      // 檔案的小縮圖
-    const f = await Print.make(solids, title, shot && new Uint8Array(await shot.arrayBuffer()), tell); making = f; if (dead) return; await saver(title + '.3mf', f.blob); say(f.air > 15 ? '已存好。這個姿勢頭懸空，容易印壞，用「縮球」或「躲避屋」比較好印' : snake.mode === 'crawl' ? '已存好，最長邊 150 公釐，可以在切片軟體放大' : '已存好，最長邊 150 公釐。切片時要開支撐，印好從底下拆');
+    const f = await Print.make(solids, title, shot && new Uint8Array(await shot.arrayBuffer()), tell, snake.mode === 'den' && snake.den && snake.done); making = f; if (dead) return; await saver(title + '.3mf', f.blob); say(f.room ? '已存好。裡面是平滑的圓頂，切片不用開支撐。門口那片小支架，印好往外拉掉' : snake.mode === 'den' && !snake.done ? '已存好，不過還沒盤完。等牠盤好再存，裡面會做成平滑的圓頂，也不用開支撐' : f.prop ? '已存好。頭底下附了一支小支架，印好從側面抽出來。切片時支撐一樣要開' : f.air > 15 ? '已存好。這個姿勢頭懸空，容易印壞，用「縮球」或「躲避屋」比較好印' : snake.mode === 'crawl' ? '已存好，最長邊 150 公釐，可以在切片軟體放大' : '已存好，最長邊 150 公釐。切片時要開支撐，印好從底下拆');
   } catch (e) { const c = e?.code; if (!dead && c !== 'declined') { console.error(e); say(c === 'rate_limited' ? '請等幾秒再按一次' : ['host_unavailable', 'unavailable', 'extension_not_enabled'].includes(c) ? '這裡不能存檔，請用電腦的瀏覽器打開這一頁' : '沒有存成功，請再按一次'); } }
   making = false; if (!dead) b.textContent = '存 3MF';
 }
