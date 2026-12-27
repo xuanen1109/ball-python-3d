@@ -4240,6 +4240,33 @@ const Print = (() => {
     return { at, up, I: o.geometry.index.array };
   }
 
+  /* 貼緊：真的蛇疊在一起，身體會互相壓平，不會夾出一條一條的縫。兩段皮面對面、離得很近的地方，各往中間長一半，貼在一起；再遠一點慢慢變回原樣。
+     這樣縫裡不用長支撐，也不會有支撐卡在裡面拿不出來。頭是硬的不變形：離身體不到 REST 公釐，就像真的蛇把頭擱著，順著底下的坡度歪一點（最多 8 度）、挪一點（最多 5 公釐），再放下去靠在身上（壓下去 1 公釐），脖子慢慢跟過去。
+     只有存檔會這樣，網頁上的姿勢不動。回傳：每一格往外長多少、把點搬到頭擱好的位置、頭懸空多高（靠在身上或地上是 0 左右），都是公釐。 */
+  const CLOSE = 4, REST = 4;
+  function press(at, up, mm, lo) {
+    const { rx, far, part } = grid, G = 8, R = CLOSE + 1.6, A = Math.ceil(rx.length / 3), C = Math.ceil(COLS / 3), m = A * C, P = new Float32Array(m * 3), N = new Float32Array(m * 3), ok = new Uint8Array(m), size = [0, 0, 0], low = [lo[0], 0, lo[1]], row = r => (r / C | 0) * 3, ease = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+    const soft = rx.map(x => ease((.05 - x) / .35)), hang = rx.map(x => ease(x + 1)), fat = rx.map((_, i) => { let s = 0; for (let j = 0; j < COLS; j += 5) s += Math.max(0, far[i * COLS + j]); return s * 5 / COLS * mm; });      // soft：頭 0、脖子以後 1；hang：頭 1、脖子慢慢變 0；fat：這一圈的半徑
+    for (let r = 0; r < m; r++) { const q = row(r) * COLS + r % C * 3; if (part[q] === 255) continue; ok[r] = 1; for (let e = 0; e < 3; e++) { P[r * 3 + e] = (at[q * 3 + e] - low[e]) * mm + G; N[r * 3 + e] = up[q * 3 + e]; size[e] = Math.max(size[e], P[r * 3 + e]); } }      // 每三格取一點
+    const under = new Map(), key = (x, z) => (x / 1.5 | 0) * 4096 + (z / 1.5 | 0), head = [], mid = [0, 0, 0], dir = [0, 0]; let air = 99, roll = 0, move = 0, drop = 0;
+    for (let r = 0; r < m; r++) if (ok[r]) { const x = rx[row(r)], y = P[r * 3 + 1]; if (x < -1.2 && N[r * 3 + 1] > .2) { const k = key(P[r * 3], P[r * 3 + 2]); under.has(k) ? under.get(k).push(y) : under.set(k, [y]); } if (x > .05) { head.push(r); for (let e = 0; e < 3; e++) mid[e] += P[r * 3 + e]; if (N[r * 3 + 1] < -.3) air = Math.min(air, y - G - FLAT * mm); } }
+    for (let e = 0; e < 3; e++) mid[e] /= head.length; for (const r of head) for (const k of [0, 1]) dir[k] += (P[r * 3 + k * 2] - mid[k * 2]) * rx[row(r)]; const len = Math.hypot(...dir), [ax, az] = dir.map(v => v / len), chin = head.filter(r => N[r * 3 + 1] < -.3);      // 頭朝哪邊、下巴有哪些點
+    const lay = (x, y, z, w) => { const X = x - mid[0], Y = y - mid[1], Z = z - mid[2], c = Math.cos(roll * w), s = Math.sin(roll * w), t = X * ax + Z * az, q = Z * ax - X * az, u = q * c - Y * s + move * w; return [mid[0] + t * ax - u * az, mid[1] + q * s + Y * c - drop * w, mid[2] + t * az + u * ax]; };
+    const fit = () => { let hit = 0; const g = chin.map(r => { const [x, y, z] = lay(P[r * 3], P[r * 3 + 1], P[r * 3 + 2], 1); let top = -99; for (const v of under.get(key(x, z)) || []) if (v < y + 1) top = Math.max(top, v); else if (v < y + 20) hit++; return y - top; }).sort((a, b) => a - b), low = g[g.length / 100 | 0]; return { low, hit, k: g.reduce((s, d) => s + Math.min(8, d - low), 0) / g.length + Math.abs(roll) * 1.7 + Math.abs(move) * .05 }; };      // 下巴離底下的身體多遠
+    const was = fit(), rest = was.low < REST; if (rest) { let best = [was.k, 0, 0]; for (let a = -8; a <= 8; a += 2) for (let b = -5; b <= 5; b++) { roll = a * Math.PI / 180; move = b; const n = fit(); if (n.hit <= was.hit && n.k < best[0]) best = [n.k, roll, move]; } [, roll, move] = best; drop = Math.max(0, fit().low + 1); for (let r = 0; r < m; r++) if (hang[row(r)]) P.set(lay(P[r * 3], P[r * 3 + 1], P[r * 3 + 2], hang[row(r)]), r * 3); }
+    const [nx, ny, nz] = size.map(v => Math.ceil(v) + G + 1), D = new Float32Array(nx * ny * nz).fill(R * R), I = new Int32Array(nx * ny * nz).fill(-1);      // 一格 1 公釐，記下離哪一點最近
+    for (let r = 0; r < m; r++) if (ok[r]) { const x = P[r * 3], y = P[r * 3 + 1], z = P[r * 3 + 2]; for (let k = Math.max(0, Math.ceil(z - R)); k <= z + R && k < nz; k++) for (let j = Math.max(0, Math.ceil(y - R)); j <= y + R && j < ny; j++) { const s = (k - z) ** 2 + (j - y) ** 2, w = R * R - s; if (w < 0) continue; const h = Math.sqrt(w); for (let i = Math.max(0, Math.ceil(x - h)), c = (k * ny + j) * nx + i; i <= x + h && i < nx; i++, c++) { const d = s + (i - x) ** 2; if (d < D[c]) { D[c] = d; I[c] = r; } } } }
+    let grow = new Float32Array(m);
+    for (let r = 0; r < m; r++) if (ok[r]) for (let t = .5; t <= CLOSE + 1; t += .5) {      // 沿著皮的方向往外走，走到離對面比較近為止
+      const x = P[r * 3] + N[r * 3] * t, y = P[r * 3 + 1] + N[r * 3 + 1] * t, z = P[r * 3 + 2] + N[r * 3 + 2] * t, q = I[(Math.round(z) * ny + Math.round(y)) * nx + Math.round(x)]; if (!(q >= 0) || N[q * 3] * N[r * 3] + N[q * 3 + 1] * N[r * 3 + 1] + N[q * 3 + 2] * N[r * 3 + 2] > -.2) continue;
+      const gap = Math.max(0, t + (x - P[q * 3]) * N[q * 3] + (y - P[q * 3 + 1]) * N[q * 3 + 1] + (z - P[q * 3 + 2]) * N[q * 3 + 2]), a = soft[row(r)], b = soft[row(q)], thin = Math.min(fat[row(r)], fat[row(q)]), s = Math.min(a, b), k = N[r * 3 + 1] < 0 ? .2 - .2 * s : 0, c = Math.min(CLOSE * (.6 + .4 * s + k), .1 * mm, (.5 + .6 * k) * thin);      // 靠多近才貼：細的地方、印得小的姿勢、靠著頭的地方要更近（蓋在頭上面的不用，從外面看不到）
+      grow[r] = (gap + .6 + Math.min(2.4, .24 * thin) * Math.max(0, 1 - gap / c)) * a / (a + b + 1e-6) * ease(2 - gap / c); break;
+    }
+    for (let n = 0; n < 5; n++) { const g = grow.slice(); for (let i = 0; i < A; i++) for (let j = 0; j < C; j++) grow[i * C + j] = (g[i * C + j] * 2 + g[Math.max(0, i - 1) * C + j] + g[Math.min(A - 1, i + 1) * C + j] + g[i * C + (j + 1) % C] + g[i * C + (j + C - 1) % C]) / 6; }
+    const place = (A, q, i) => { if (rest && hang[i]) lay(...[0, 1, 2].map(e => (A[q + e] - low[e]) * mm + G), hang[i]).forEach((v, e) => { A[q + e] = (v - G) / mm + low[e]; }); };
+    return { air: rest ? 0 : air, place, close: (i, j) => { const a = i / 3, b = j / 3, x = a | 0, y = b | 0, u = a - x, v = b - y, X = Math.min(A - 1, x + 1), Y = (y + 1) % C; return (grow[x * C + y] * (1 - v) + grow[x * C + Y] * v) * (1 - u) + (grow[X * C + y] * (1 - v) + grow[X * C + Y] * v) * u; } };
+  }
+
   function shell(meshes, V) {                                                                          // 照現在的姿勢做出身體（一個封閉的殼）和眼睛
     const { rows, rx, far, part, tri, b1, b2, rise } = grid, n = rows * COLS, at = new Float32Array((n + 2) * 3), up = new Float32Array(n * 3); let lo = [9e9, 9e9], hi = [-9e9, -9e9];
     for (let q = 0; q < n; q++) {
@@ -4247,8 +4274,9 @@ const Print = (() => {
       for (let e = 0; e < 3; e++) { at[q * 3 + e] = v.at[a + e] * g + v.at[b + e] * s + v.at[c + e] * w; const u = up[q * 3 + e] = v.up[a + e] * g + v.up[b + e] * s + v.up[c + e] * w; l += u * u; }
       l = Math.sqrt(l) || 1; for (let e = 0; e < 3; e++) up[q * 3 + e] /= l; for (const [e, k] of [[0, 0], [2, 1]]) { lo[k] = Math.min(lo[k], at[q * 3 + e]); hi[k] = Math.max(hi[k], at[q * 3 + e]); }
     }
-    let mm = SIZE / Math.max(hi[0] - lo[0], hi[1] - lo[1]); const more = Math.min(1.5, Math.max(1, 26 / mm)), thin = .5 / mm;      // 印得小的姿勢，鱗片做深一點才看得出來；尾尖太細印不出來，加粗到直徑 1 公釐
-    for (let q = 0; q < n; q++) if (part[q] !== 255) { const i = q / COLS | 0, e = (-rx[i] - 11.86) / .14, r = far[q], plump = rx[i] < -11 ? Math.max(0, thin * Math.sqrt(Math.max(0, 1 - Math.max(0, e) ** 2)) - r) : 0, d = rise[q] * (part[q] === V.length - 1 ? 1 : more) + plump; for (let k = 0; k < 3; k++) at[q * 3 + k] += up[q * 3 + k] * d; }
+    let mm = SIZE / Math.max(hi[0] - lo[0], hi[1] - lo[1]); const more = Math.min(1.5, Math.max(1, 26 / mm)), thin = .5 / mm, { close, place, air } = press(at, up, mm, lo), eye = V[V.length - 1].at;      // 印得小的姿勢，鱗片做深一點才看得出來；尾尖太細印不出來，加粗到直徑 1 公釐
+    for (let q = 0; q < eye.length; q += 3) place(eye, q, rows - 1);
+    for (let q = 0; q < n; q++) if (part[q] !== 255) { const i = q / COLS | 0, e = (-rx[i] - 11.86) / .14, r = far[q], plump = rx[i] < -11 ? Math.max(0, thin * Math.sqrt(Math.max(0, 1 - Math.max(0, e) ** 2)) - r) : 0, d = rise[q] * (part[q] === V.length - 1 ? 1 : more) + plump + close(i, q % COLS) / mm; for (let k = 0; k < 3; k++) at[q * 3 + k] += up[q * 3 + k] * d; place(at, q * 3, i); }
     for (let left = [...part.keys()].filter(q => part[q] === 255), k = 0; left.length && k < 40; k++) {      // 沒對到皮的格子（細縫）用旁邊的補
       const got = [], miss = new Set(left); left = left.filter(q => { const i = q / COLS | 0, j = q % COLS, s = [0, 0, 0, 0]; for (const [a, b] of [[i - 1, j], [i + 1, j], [i, (j + 1) % COLS], [i, (j + COLS - 1) % COLS]]) { const p = a * COLS + b; if (a < 0 || a >= rows || miss.has(p)) continue; for (let e = 0; e < 3; e++) s[e] += at[p * 3 + e]; s[3]++; } if (s[3] < (k < 6 ? 2 : 1)) return true; got.push([q, s]); return false; });
       for (const [q, s] of got) for (let e = 0; e < 3; e++) at[q * 3 + e] = s[e] / s[3];
@@ -4270,7 +4298,7 @@ const Print = (() => {
       for (let j = 0; j < S; j++) { for (const s of [0, 1]) { const w = a.map(v => s ? -v : v); tri3(w, id(s, 0, 0), id(s, 1, j), id(s, 1, j + 1)); for (let i = 1; i < 5; i++) { tri3(w, id(s, i, j), id(s, i + 1, j), id(s, i + 1, j + 1)); tri3(w, id(s, i, j), id(s, i + 1, j + 1), id(s, i, j + 1)); } } const f = TAU * (j + .5) / S, w = x.map((v, k) => v * Math.cos(f) * 3 + y[k] * Math.sin(f)); tri3(w, id(0, 5, j), id(1, 5, j), id(1, 5, j + 1)); tri3(w, id(0, 5, j), id(1, 5, j + 1), id(0, 5, j + 1)); } }
     lo = [9e9, 9e9]; hi = [-9e9, -9e9]; for (const A of [at, P, ink.V]) for (let q = 0; q < A.length; q += 3) for (const [e, k] of [[0, 0], [2, 1]]) { lo[k] = Math.min(lo[k], A[q + e]); hi[k] = Math.max(hi[k], A[q + e]); } mm = SIZE / Math.max(hi[0] - lo[0], hi[1] - lo[1]);      // 鱗片、眼睛都加上去以後，才量最長邊
     const put = A => { for (let i = 0; i < A.length; i += 3) { const x = A[i], y = A[i + 1], z = A[i + 2]; A[i] = (x - lo[0]) * mm; A[i + 1] = (hi[1] - z) * mm; A[i + 2] = Math.max(0, y - FLAT) * mm; } return A; };      // 換成 z 朝上的公釐；貼著地板的底部切平，才黏得住印表機的平台
-    return { body: { V: put(at), T: T.subarray(0, m) }, eyes: { V: put(P), T: E }, ink: { V: put(ink.V), T: ink.T }, mm };
+    return { body: { V: put(at), T: T.subarray(0, m) }, eyes: { V: put(P), T: E }, ink: { V: put(ink.V), T: ink.T }, mm, air };
   }
 
   /* ---- 寫成檔案（3MF 就是裝著 XML 的 zip） ---- */
@@ -4297,14 +4325,15 @@ const Print = (() => {
 
   /** meshes：skin、hood、vent、head、cornea（眼睛放最後）。tell(0..1) 回報進度。回傳 { blob, mm }。 */
   async function make(meshes, title, shot, tell) {
-    const now = meshes.map(posed); if (!grid) await scan(meshes, tell); tell?.(.2); await pause(); const { body, eyes, ink, mm } = shell(meshes, now); tell?.(.3); await pause(); const once = s => w => w(typeof s === 'string' ? text(s) : s), rel = 'http://schemas.openxmlformats.org/package/2006/relationships';
+    const now = meshes.map(posed); if (!grid) await scan(meshes, tell); tell?.(.2); await pause(); const { body, eyes, ink, mm, air } = shell(meshes, now); tell?.(.3); await pause();
+    const once = s => w => w(typeof s === 'string' ? text(s) : s), rel = 'http://schemas.openxmlformats.org/package/2006/relationships';
     const files = [await entry('[Content_Types].xml', once(`<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="png" ContentType="image/png"/></Types>`)),
       await entry('_rels/.rels', once(`<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="${rel}"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>${shot ? `<Relationship Target="/Metadata/thumbnail.png" Id="rel1" Type="${rel}/metadata/thumbnail"/>` : ''}</Relationships>`)),
       await entry('3D/3dmodel.model', async w => {
         await w(text(`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="zh-TW" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Title">${title}</metadata><resources><basematerials id="1"><base name="白" displaycolor="#FAF6F1"/><base name="冰藍" displaycolor="#8FBFE0"/><base name="黑" displaycolor="#14161C"/></basematerials><object id="2" type="model" name="身體" pid="1" pindex="0">`));
         await solid(w, body, k => tell?.(.3 + .69 * k)); await w(text('</object><object id="3" type="model" name="眼睛" pid="1" pindex="1">')); await solid(w, eyes); await w(text('</object><object id="4" type="model" name="瞳孔" pid="1" pindex="2">')); await solid(w, ink); await w(text(`</object><object id="5" type="model" name="${title}"><components><component objectid="2"/><component objectid="3"/><component objectid="4"/></components></object></resources><build><item objectid="5"/></build></model>`));
       })];
-    if (shot) files.push(await entry('Metadata/thumbnail.png', once(shot))); tell?.(1); return { blob: zip(files), mm, points: body.V.length / 3, faces: body.T.length / 3 };
+    if (shot) files.push(await entry('Metadata/thumbnail.png', once(shot))); tell?.(1); return { blob: zip(files), mm, air, points: body.V.length / 3, faces: body.T.length / 3 };
   }
   return { make };
 })();
@@ -4563,7 +4592,7 @@ async function save3mf() {
   if (making) return; making = true; const b = $('#mf'), title = '藍眼白球蟒_' + ({ crawl: '爬行', explore: '探索', calm: '放鬆', den: '躲避屋' }[snake.mode] || '縮球'), tell = k => { if (dead) throw dead; b.textContent = `製作中 ${Math.round(k * 100)}%`; }; tell(0);      // 做到一半回選單就不做了
   try {
     const p = document.createElement('canvas'), n = p.width = p.height = 256, s = Math.min(canvas.width, canvas.height); gl.render(scene, cam); p.getContext('2d').drawImage(canvas, (canvas.width - s) / 2, (canvas.height - s) / 2, s, s, 0, 0, n, n); const shot = await new Promise(r => p.toBlob(r));      // 檔案的小縮圖
-    const f = await Print.make(solids, title, shot && new Uint8Array(await shot.arrayBuffer()), tell); making = f; if (dead) return; await saver(title + '.3mf', f.blob); say(snake.mode === 'den' ? '已存好，最長邊 150 公釐。切片時要開支撐，也可以放大' : '已存好，最長邊 150 公釐，可以在切片軟體放大');
+    const f = await Print.make(solids, title, shot && new Uint8Array(await shot.arrayBuffer()), tell); making = f; if (dead) return; await saver(title + '.3mf', f.blob); say(f.air > 15 ? '已存好。這個姿勢頭懸空，容易印壞，用「縮球」或「躲避屋」比較好印' : snake.mode === 'crawl' ? '已存好，最長邊 150 公釐，可以在切片軟體放大' : '已存好，最長邊 150 公釐。切片時要開支撐，印好從底下拆');
   } catch (e) { const c = e?.code; if (!dead && c !== 'declined') { console.error(e); say(c === 'rate_limited' ? '請等幾秒再按一次' : ['host_unavailable', 'unavailable', 'extension_not_enabled'].includes(c) ? '這裡不能存檔，請用電腦的瀏覽器打開這一頁' : '沒有存成功，請再按一次'); } }
   making = false; if (!dead) b.textContent = '存 3MF';
 }

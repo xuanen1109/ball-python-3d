@@ -24,7 +24,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 #back{position:absolute;z-index:2;left:0;top:0;display:flex;align-items:center;gap:6px;min-height:44px;margin:calc(8px + env(safe-area-inset-top,0px)) 0 0 max(8px,env(safe-area-inset-left,0px));padding:0 10px 0 4px;color:var(--ink);text-decoration:none;font-size:20px;font-weight:700;line-height:1.2;text-shadow:0 1px 6px #0009;-webkit-tap-highlight-color:transparent}/* 左上角：箭頭加名字，按了回選單 */
 #back svg{width:26px;height:26px;flex:none;filter:drop-shadow(0 1px 3px #0009)}#back:not([href]){pointer-events:none;padding-left:8px}#back:not([href]) svg{display:none}
 #stage::before{content:"";position:absolute;z-index:1;inset:0 0 auto;height:calc(74px + env(safe-area-inset-top,0px));background:linear-gradient(#10181bb8,#10181b00);pointer-events:none}/* 上緣墊一層淡淡的暗色，白蛇在後面時標題也看得清楚 */
-#hint{position:absolute;z-index:1;left:50%;bottom:14px;transform:translateX(-50%);margin:0;background:#0c1011;color:var(--ink);padding:8px 16px;border-radius:20px;font-size:14px;width:max-content;max-width:calc(100% - 32px);text-align:center;pointer-events:none}
+#hint{position:absolute;z-index:1;left:50%;bottom:14px;transform:translateX(-50%);margin:0;background:#0c1011;color:var(--ink);padding:8px 16px;border-radius:20px;font-size:14px;width:max-content;max-width:calc(100% - 32px);text-align:center;text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere;pointer-events:none}
 #load{position:absolute;inset:0;display:grid;place-content:center;gap:14px;text-align:center;padding:24px;background:var(--deep)}
 #load p{margin:0;font-size:17px}
 .track{width:min(260px,70vw);height:6px;border-radius:3px;background:#0c1011;overflow:hidden;margin:auto}
@@ -75,6 +75,6 @@ button:focus-visible,.card:focus-visible,#back:focus-visible{outline:3px solid #
   }, true);
 }
 </script>
-<script src="viewer.js?v=4c77805b"></script>
+<script src="viewer.js?v=50bcfa9f"></script>
 
 </body></html>
