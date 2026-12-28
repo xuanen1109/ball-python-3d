@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>爬蟲 3D 模型</title>
-<meta name="description" content="藍眼白球蟒和鬆獅蜥，可以用手指轉動、放大。球蟒會探索、縮球、放鬆、爬行，還會捲成躲避屋，按暫停可以存成 3MF 列印檔。商品區有 3D 列印的球蟒造型躲避屋。">
+<meta name="description" content="藍眼白球蟒和鬆獅蜥，可以用手指轉動、放大。球蟒會探索、縮球、放鬆、爬行，還會捲成躲避屋，按暫停可以存成 3MF 列印檔。鬆獅蜥會爬行、點頭、揮手、鼓鬍子、曬太陽。小星球走一圈會回到原點，鬆獅蜥和藍眼白也在裡面，可以帶著牠們走。造景缸有沙漠缸和森林缸，兩隻各住一缸。商品區有 3D 列印的球蟒造型躲避屋。">
 <meta name="robots" content="noindex">
-<meta property="og:type" content="website"><meta property="og:title" content="爬蟲 3D 模型"><meta property="og:description" content="藍眼白球蟒和鬆獅蜥，可以用手指轉動、放大。球蟒會探索、縮球、放鬆、爬行，還會捲成躲避屋，按暫停可以存成 3MF 列印檔。商品區有 3D 列印的球蟒造型躲避屋。"><meta property="og:url" content="https://xuanen1109.github.io/ball-python-3d/">
+<meta property="og:type" content="website"><meta property="og:title" content="爬蟲 3D 模型"><meta property="og:description" content="藍眼白球蟒和鬆獅蜥，可以用手指轉動、放大。球蟒會探索、縮球、放鬆、爬行，還會捲成躲避屋，按暫停可以存成 3MF 列印檔。鬆獅蜥會爬行、點頭、揮手、鼓鬍子、曬太陽。小星球走一圈會回到原點，鬆獅蜥和藍眼白也在裡面，可以帶著牠們走。造景缸有沙漠缸和森林缸，兩隻各住一缸。商品區有 3D 列印的球蟒造型躲避屋。"><meta property="og:url" content="https://xuanen1109.github.io/ball-python-3d/">
 <meta property="og:image" content="https://xuanen1109.github.io/ball-python-3d/preview.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
 </head><body>
@@ -14,14 +14,15 @@ body{margin:0;background:var(--deep);color:var(--ink);font:500 16px/1.4 "PingFan
 #stage{position:relative;min-height:0}
 #menu{position:absolute;inset:0;overflow:auto;display:grid;grid-template-rows:auto minmax(0,1fr);gap:14px;padding:calc(16px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 #menu h1{margin:0;font-size:22px;line-height:1.3}
-#cards{display:grid;gap:12px;grid-auto-rows:minmax(150px,1fr);width:100%;max-width:1240px;margin:auto;height:100%;max-height:900px}
+#cards{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(150px,1fr);width:100%;max-width:1640px;margin:auto;height:100%;max-height:900px}
 .card{position:relative;overflow:hidden;border-radius:16px;background:#30393d;color:var(--ink);text-decoration:none;-webkit-tap-highlight-color:transparent}
 .card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .card b{position:absolute;left:0;bottom:0;right:0;padding:40px 18px 14px;font-size:22px;line-height:1.3;background:linear-gradient(#10181b00,#10181bb8)}.card[href="#goods"]{background:#dbe1e5}.card[href="#goods"] b{color:#1b2327;background:linear-gradient(#e0e5e900,#e0e5e9e6 70%)}
-.card small{display:block;font-size:14px;font-weight:500}@media(max-height:600px) and (max-aspect-ratio:1/1){.card small{display:none}}
+.card[href="#planet"]{background:#d3e0e8}.card[href="#planet"] img{object-fit:contain}.card[href="#planet"] b{color:#1b2327;background:linear-gradient(#d3e0e800,#d3e0e8e6 70%)}
+.card[href="#tank"] b{background:linear-gradient(#10181b00,#10181bc9 72%)}.card small{display:block;font-size:14px;font-weight:500}@media(max-height:600px) and (max-aspect-ratio:1/1){.card small{display:none}}
 .card:active img{opacity:.85}
-@media(min-width:600px) and (max-aspect-ratio:1/1){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card:last-child{grid-column:1/-1}}
-@media(min-aspect-ratio:1/1){#menu{--w:min(1240px,calc((100vh - 128px)*3 + 24px));grid-template-rows:auto auto;align-content:center}#menu h1,#cards{width:100%;max-width:var(--w);margin:0 auto}#cards{height:auto;max-height:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-auto-rows:auto}.card{aspect-ratio:1/1}}/* 橫的螢幕：三張方的排一排，圖才不會被切掉 */
+@media(max-aspect-ratio:1/1){.card[href="#tank"]{grid-column:1/-1}.card[href="#tank"] img{object-position:50% 6%}}@media(max-aspect-ratio:1/1) and (max-width:599px){.card[href="#python"],.card[href="#dragon"]{grid-column:1/-1}}@media(max-aspect-ratio:1/1) and (max-height:759px) and (max-width:599px){#cards{gap:10px;grid-auto-rows:minmax(104px,1fr)}.card b{padding:24px 14px 8px;font-size:19px}}@media(max-aspect-ratio:1/1) and (max-width:599px){.card[href="#planet"] img{object-position:50% 20%}}
+@media(min-aspect-ratio:1/1){#menu{--c:min(calc((100vh - 140px)/2),calc((min(100vw,1640px) - 64px)/3));grid-template-rows:auto auto;align-content:center}#menu h1,#cards{width:100%;max-width:calc(var(--c)*3 + 24px);margin:0 auto}#cards{height:auto;max-height:none;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:var(--c);grid-auto-flow:row dense}.card[href="#tank"]{grid-column:span 2}.card[href="#tank"] img{object-position:50% 6%}}@media(min-aspect-ratio:1/1) and (max-height:520px){#menu{--w:min(1640px,calc((100vh - 128px)*5 + 48px))}#menu h1,#cards{max-width:var(--w)}#cards{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-auto-rows:auto}.card{aspect-ratio:1/1}.card[href="#tank"]{grid-column:auto}}@media(min-aspect-ratio:1/1) and (max-width:900px){.card b{padding:26px 12px 9px;font-size:18px}.card small{font-size:12px}}@media(min-aspect-ratio:1/1) and (max-width:760px){.card small{display:none}}/* 橫的螢幕：兩排，造景缸佔兩格；矮的（手機打橫）五張方的排一排 */
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0;transition:opacity .18s linear}
 #back{position:absolute;z-index:2;left:0;top:0;display:flex;align-items:center;gap:6px;min-height:44px;margin:calc(8px + env(safe-area-inset-top,0px)) 0 0 max(8px,env(safe-area-inset-left,0px));padding:0 10px 0 4px;color:var(--ink);text-decoration:none;font-size:20px;font-weight:700;line-height:1.2;text-shadow:0 1px 6px #0009;-webkit-tap-highlight-color:transparent}/* 左上角：箭頭加名字，按了回選單 */
 #back svg{width:26px;height:26px;flex:none;filter:drop-shadow(0 1px 3px #0009)}#back:not([href]){pointer-events:none;padding-left:8px}#back:not([href]) svg{display:none}
@@ -34,7 +35,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .panel{background:var(--panel);padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:grid;gap:8px}
 .row{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:8px}
 .row>span{font-size:14px;color:var(--soft)}
-.b{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.five{grid-template-columns:repeat(5,minmax(0,1fr))}.five button{font-size:clamp(12px,3.8vw,15px);padding:0 1px}/* 「看」排在最後：7 個按鈕分兩排，右下角剛好空著，claude.ai 的留言鈕固定在那裡 */
+.b{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.five{grid-template-columns:repeat(5,minmax(0,1fr))}.five button{font-size:clamp(12px,3.8vw,15px);padding:0 1px}.six{grid-template-columns:repeat(3,minmax(0,1fr))}/* 「看」排在最後：7 個按鈕分兩排，右下角剛好空著，claude.ai 的留言鈕固定在那裡 */
 button{font:inherit;font-size:15px;color:var(--ink);background:#2a3336;border:0;border-radius:10px;min-height:44px;padding:0 3px;white-space:nowrap;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button:active{background:#3a464a}
 button[aria-pressed=true]{background:var(--eye);color:#10181b;font-weight:700}
@@ -48,31 +49,49 @@ button[aria-pressed=true]{background:var(--eye);color:#10181b;font-weight:700}
 .shop button{background:#e9edef}.shop button:active{background:#d6dde0}.shop #top button{background:#fff}.shop button[aria-pressed=true],.shop #top [aria-pressed=true]{background:var(--eye)}
 .item h2{margin:0;font-size:19px;line-height:1.35}.item dl{margin:4px 0 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:1px 12px;font-size:clamp(12.5px,3.6vw,14px);line-height:1.55}.item dt{color:var(--soft)}.item dd{margin:0;text-wrap:pretty}
 .shop .panel{gap:12px}.shop .panel .b{order:-1;grid-template-columns:repeat(5,minmax(0,1fr))}/* 圖、角度、說明；claude.ai 的留言鈕在右下角，按鈕放上面才不會被蓋到 */.shop .panel .b button{font-size:clamp(13px,3.9vw,15px);padding:0 1px}
+/* 小星球：上面一條線是走到哪了，左下角是搖桿 */
+.sky #stage::before{background:linear-gradient(#10181b80,#10181b00)}.sky #hint{bottom:auto;top:calc(100px + env(safe-area-inset-top,0px));background:#0c1011d9}.sky #lap[hidden]~#hint{top:calc(62px + env(safe-area-inset-top,0px))}
+#pin{position:absolute;z-index:1;left:0;top:0;padding:3px 10px;border-radius:12px;background:#fffffff2;color:#1b2327;font-size:13px;font-weight:700;line-height:1.5;white-space:nowrap;pointer-events:none}#pin::after{content:"";position:absolute;left:50%;top:100%;width:2px;height:14px;margin-left:-1px;background:#fffffff2}
+#lap{position:absolute;z-index:1;left:50%;top:calc(62px + env(safe-area-inset-top,0px));transform:translateX(-50%);width:min(420px,calc(100% - 32px));display:flex;align-items:center;gap:10px;padding:4px 12px;border-radius:14px;background:#14191ba6;font-size:13px;pointer-events:none}#lap b{font-weight:500;white-space:nowrap}#lap i{position:relative;flex:1;height:4px;border-radius:2px;background:#ffffff59;margin:0 6px}#lap u{position:absolute;top:50%;left:0;width:12px;height:12px;margin:-6px;border-radius:50%;background:#fff}
+#pad{position:absolute;z-index:2;left:max(18px,env(safe-area-inset-left,0px));bottom:18px;width:118px;height:118px;border-radius:50%;background:#14191b59;border:2px solid #ffffff66;touch-action:none;-webkit-tap-highlight-color:transparent}#pad i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#f3f5f5d9;pointer-events:none}
 button:focus-visible,.card:focus-visible,#back:focus-visible{outline:3px solid #fff;outline-offset:2px}
-@media(min-width:760px){.panel{grid-template-columns:minmax(max-content,5fr) minmax(max-content,7fr);gap:28px;padding:14px max(68px,calc(50% - 470px)) calc(14px + env(safe-area-inset-bottom,0px)) max(24px,calc(50% - 470px))}.b{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr)}#top{top:calc(14px + env(safe-area-inset-top,0px));right:max(24px,env(safe-area-inset-right,0px))}#back{font-size:24px;margin-top:calc(14px + env(safe-area-inset-top,0px));margin-left:max(14px,env(safe-area-inset-left,0px))}#menu{padding:24px;gap:18px}#menu h1{font-size:26px}.one{grid-template-columns:minmax(0,760px)!important;justify-content:center}}
-@media(max-width:759px){.one{grid-template-columns:minmax(0,1fr)!important}}
+@media(min-width:760px){.panel{grid-template-columns:minmax(max-content,5fr) minmax(max-content,7fr);gap:28px;padding:14px max(68px,calc(50% - 470px)) calc(14px + env(safe-area-inset-bottom,0px)) max(24px,calc(50% - 470px))}.b{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr)}#top{top:calc(14px + env(safe-area-inset-top,0px));right:max(24px,env(safe-area-inset-right,0px))}#back{font-size:24px;margin-top:calc(14px + env(safe-area-inset-top,0px));margin-left:max(14px,env(safe-area-inset-left,0px))}#menu{padding:24px;gap:18px}#menu h1{font-size:26px}}
+@media(min-width:760px) and (max-width:899px) and (min-height:481px){.two{grid-template-columns:minmax(0,1fr);gap:8px}}
 @media(max-height:480px){.panel{grid-template-columns:minmax(max-content,5fr) minmax(max-content,7fr);gap:12px;padding-right:68px}.b{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr)}button{min-height:40px}}
 @media(max-height:480px) and (max-width:759px){.row{grid-template-columns:minmax(0,1fr)}.row>span{display:none}.panel button{font-size:14px;padding:0 1px}}
 @media(min-width:760px),(max-height:480px){.shop .panel{grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:24px}.shop .panel .b{order:0;width:100%;max-width:460px;justify-self:end}}
 @media(max-height:480px){.item h2{font-size:16px}.item dl{font-size:12.5px;line-height:1.45;margin-top:2px;gap:0 10px}}
+@media(min-width:760px) and (max-width:1039px) and (min-height:481px){.sky .panel{grid-template-columns:minmax(max-content,3fr) minmax(max-content,2fr);gap:8px 20px}.sky .row:first-child{grid-column:1/-1}}@media(min-width:1040px),(max-height:480px){.sky .panel{grid-template-columns:minmax(max-content,5.4fr) minmax(max-content,3.3fr) minmax(max-content,2.3fr);gap:18px}}@media(max-height:480px){.sky .panel{gap:10px}}
 @media(prefers-reduced-motion:no-preference){button{transition:background .15s}}
 </style>
 <main id="menu"><h1>爬蟲 3D 模型</h1><div id="cards">
 <a class="card" href="#python"><img src="menu-python.jpg" alt=""><b>藍眼白球蟒</b></a>
 <a class="card" href="#dragon"><img src="menu-dragon.jpg" alt=""><b>鬆獅蜥</b></a>
+<a class="card" href="#tank"><img src="menu-tank.jpg" alt=""><b>造景缸<small>沙漠缸和森林缸</small></b></a>
+<a class="card" href="#planet"><img src="menu-planet.jpg" alt=""><b>小星球<small>走一圈會回到原點</small></b></a>
 <a class="card" href="#goods"><img src="menu-goods.jpg" alt=""><b>商品區<small>3D 列印躲避屋</small></b></a>
 </div></main>
 <div id="stage" hidden><canvas id="c" tabindex="0"></canvas>
 <a id="back" href="#menu" title="回選單"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5"/></svg><span id="name"></span></a>
 <div id="top"><button id="mf" hidden>存 3MF</button><button id="pp" hidden>暫停</button><button id="spin" hidden>自動轉</button></div>
+<div id="lap" aria-hidden="true" hidden><b>原點</b><i><u></u></i><b>原點</b></div><div id="pad" aria-hidden="true" hidden><i></i></div><b id="pin" aria-hidden="true" hidden>原點</b>
 <p id="hint" role="status" hidden></p></div>
 <div id="load" hidden><p id="msg">載入模型</p><div class="track"><div id="bar"></div></div></div>
 <nav class="panel" data-for="python" aria-label="操作" hidden>
 <div class="row"><span>動作</span><div class="b five"><button data-a="explore">探索</button><button data-a="scare">縮球</button><button data-a="calm">放鬆</button><button data-a="crawl">爬行</button><button data-a="den">躲避屋</button></div></div>
 <div class="row"><span>看</span><div class="b"><button data-v="all">全身</button><button data-v="head">頭</button><button data-v="neck">頸鱗</button><button data-v="chin">下巴</button><button data-v="belly">腹部</button><button data-v="vent">洩殖腔</button><button data-v="tail">尾巴</button></div></div>
 </nav>
-<nav class="panel one" data-for="dragon" aria-label="操作" hidden>
+<nav class="panel two" data-for="dragon" aria-label="操作" hidden>
+<div class="row"><span>動作</span><div class="b six"><button data-d="stand">站著</button><button data-d="walk">爬行</button><button data-d="bob">點頭</button><button data-d="wave">揮手</button><button data-d="puff">鼓鬍子</button><button data-d="bask">曬太陽</button></div></div>
 <div class="row"><span>看</span><div class="b"><button data-w="all">全身</button><button data-w="head">頭</button><button data-w="beard">鬍子</button><button data-w="back">背</button><button data-w="belly">腹部</button><button data-w="foot">腳爪</button><button data-w="tail">尾巴</button></div></div>
+</nav>
+<nav class="panel two" data-for="planet" aria-label="操作" hidden>
+<div class="row"><span>去</span><div class="b five"><button data-p="sand">紅沙漠</button><button data-p="rock">大石頭</button><button data-p="creek">小溪</button><button data-p="grass">草原</button><button data-p="mound">蟻丘</button></div></div>
+<div class="row"><span>走</span><div class="b"><button data-p="lap">走一圈</button><button data-p="home">回原點</button><button data-p="all">看整顆</button></div></div>
+<div class="row"><span>找</span><div class="b"><button data-p="dragon">鬆獅蜥</button><button data-p="snake">藍眼白</button></div></div>
+</nav>
+<nav class="panel" data-for="tank" aria-label="操作" hidden>
+<div class="row"><span>看</span><div class="b"><button data-t="all">整組</button><button data-t="dragon">鬆獅蜥</button><button data-t="snake">藍眼白</button></div></div>
 </nav>
 <nav class="panel" data-for="goods" aria-label="商品" hidden>
 <div class="item"><h2>藍眼白球蟒造型躲避屋</h2><dl><dt>尺寸</dt><dd>長 15、寬 13.4、高 7.4 公分，可放大再印</dd><dt>門口</dt><dd>直徑 2.8 公分，印成 25 公分長約 4.6 公分</dd><dt>列印</dt><dd>附門口的小支架，切片不用再開支撐</dd></dl></div>
@@ -90,6 +109,6 @@ button:focus-visible,.card:focus-visible,#back:focus-visible{outline:3px solid #
   }, true);
 }
 </script>
-<script src="viewer.js?v=67e2203c"></script>
+<script src="viewer.js?v=ca6f9d7e"></script>
 
 </body></html>
