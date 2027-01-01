@@ -8147,7 +8147,264 @@ return stop;
 }
 /* 選單：網址 # 後面是 python 就放球蟒，是 dragon 就放鬆獅蜥，是 tank 就是造景缸，是 planet 就是小星球，是 goods 就是商品區（logo 也是，直接打開 LOGO 那一格），沒有就看選單。換一隻時先把上一隻收乾淨。
    要加新的物種：寫一個像 dragon.js 的檔、在 build.py 加一段、在 index.src.html 加一張卡片和一排按鈕、在這裡加一行。 */
-const KIND = { python: [python, '藍眼白球蟒'], dragon: [dragon, '鬆獅蜥'], tank: [tank, '造景缸'], planet: [planet, '小星球'], goods: [goods, '商品區', '藍眼白球蟒造型躲避屋'] }, only = document.querySelector('#model')?.dataset.kind; let leave = null, at = null;      // only：單一檔案版，只有一隻、沒有選單
+function ouroborus(){
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), WHAT={file:'armadillo.glb?v=9f2926393e',bytes:14009912};
+/* 共用的舞台：畫面、燈光、絨布地板、鏡頭移動、提示、載入模型、存檔、離開時收乾淨。build.py 會各放一份到球蟒、鬆獅蜥和商品區的程式裡。
+   要先有：T3（three.js r170）、clamp、WHAT（{ file: 模型檔名, bytes: 大小, back: 背景色（可以沒有） }） */
+const $ = q => document.querySelector(q), canvas = $('#c'), lessMotion = matchMedia('(prefers-reduced-motion:reduce)').matches, off = new AbortController, on = (who, what, f, o) => who.addEventListener(what, f, { ...o, signal: off.signal });      // on：離開這一頁時會自動拿掉
+let dead = false, busy = null, fly = null, instant = false, fading = 0, saying = 0, sharp = Math.min(devicePixelRatio || 1, 2), slow = 0;
+const BACK = WHAT.back || '#30393d';
+let gl; try { gl = new T3.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch (e) { $('#msg').textContent = '這支手機的瀏覽器不支援 3D 顯示，請改用 Safari 或 Chrome 開啟。'; throw e; }
+gl.toneMapping = 7; gl.toneMappingExposure = 1.0; gl.shadowMap.enabled = true; gl.shadowMap.type = 2;       // 7 = Neutral，白色不會變灰；2 = 柔邊陰影
+const scene = new T3.Scene(); scene.background = new T3.Color(BACK); scene.fog = new T3.Fog(BACK, 13, 30);
+scene.environment = new T3.PMREMGenerator(gl).fromScene(new T3.RoomEnvironment(), .04).texture; scene.environmentIntensity = .34;
+const cam = new T3.PerspectiveCamera(34, 1, .03, 90); scene.add(cam);
+const SUN = new T3.Vector3(-4.2, 6.6, -1.6), sun = new T3.DirectionalLight('#fcfdff', 2.75); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 20 }); sun.shadow.bias = -2e-4; sun.shadow.normalBias = .008; scene.add(sun, sun.target);
+const rim = new T3.DirectionalLight('#e6efff', .5); rim.position.set(5, 3, -4); scene.add(rim, rim.target);
+const fill = new T3.DirectionalLight('#eef4ff', .42); fill.position.set(-.9, .7, 1); cam.add(fill, fill.target); fill.target.position.set(0, 0, -3);
+
+/* ---- 光和陰影 ---- */
+const SHADE = `#include <shadowmap_pars_fragment>
+#ifndef NEAR_SHADE
+#define NEAR_SHADE 1.
+#endif
+#ifndef FACING
+#define FACING 1.
+#endif
+#ifndef SEEK
+#define SEEK 7
+#endif
+float softShadow(sampler2D m, vec2 size, float power, float bias, float radius, vec4 c){      // 近的陰影清楚、遠的柔和
+  c.xyz /= c.w; c.z += bias; if (c.x < 0. || c.x > 1. || c.y < 0. || c.y > 1. || c.z > 1.) return 1.;
+  vec3 dx = dFdx(c.xyz), dy = dFdy(c.xyz); float det = dx.x * dy.y - dx.y * dy.x; vec2 lean = abs(det) > 1e-13 ? clamp(vec2(dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z) / det, -4., 4.) : vec2(0.);      // 表面對著光斜多少：斜的地方才不會自己擋到自己，冒出黑點
+  float a = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), gap = 0., n = 0., s = 0.;
+  for (int i = 0; i < SEEK; i++) { float t = float(i) * 2.399963 + a; vec2 o = vec2(cos(t), sin(t)) * sqrt((float(i) + .5) / float(SEEK)) * .013; float z = unpackRGBAToDepth(texture2D(m, c.xy + o)), d = c.z + dot(o, lean) - z; if (d > 0.) { gap += d; n += 1.; } }
+  if (n < .5) return NEAR_SHADE; float w = clamp(gap / n * .19, .0011, .013);
+  for (int i = 0; i < 14; i++) { float t = float(i) * 2.399963 + a; vec2 o = vec2(cos(t), sin(t)) * sqrt((float(i) + .5) / 14.) * w; s += texture2DCompare(m, c.xy + o, c.z + dot(o, lean)); }
+  return min(mix(1., s / 14., FACING), NEAR_SHADE);      // 光快照不到的地方不看自己擋自己，不然模型的小平面會一塊一塊跑出來
+}
+#define getShadow softShadow`;
+const FACING = `float facing(){ vec3 g = normalize(cross(dFdx(vAt3), dFdy(vAt3))); float n = dot(normalize(vWn), uSun), f = smoothstep(.02, .24, dot(g, uSun)); return smoothstep(mix(.25, -.04, f), mix(.70, .30, f), n); }`;
+const SKINLIGHT = `#include <lights_physical_pars_fragment>
+#undef RE_Direct
+void skinLight(const in IncidentLight L, const in vec3 P, const in vec3 N, const in vec3 V, const in vec3 Nc, const in PhysicalMaterial m, inout ReflectedLight o){
+  float nl = dot(N, L.direction); vec3 w = vec3(.29, .225, .20), k = clamp((nl + w) / (1. + w), 0., 1.);     // 皮膚會透一點光，紅色透得最多
+  o.directDiffuse += k * k * (1.5 - .5 * k) * L.color * BRDF_Lambert(m.diffuseColor);
+  o.directSpecular += min(clamp(nl, 0., 1.) * L.color * BRDF_GGX(L.direction, V, N, m), vec3(.45));      // 邊緣不要冒白點
+}
+#define RE_Direct skinLight`;
+const felt = (() => {                                                                               // 像店裡拍照用的黑色絨布
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), d = g.createImageData(512, 512); let n = 7; const r = () => (n = n * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 262144; i++) { const v = 205 + (r() - .5) * 34 + (r() < .008 ? 26 : 0); d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v; d.data[i * 4 + 3] = 255; } g.putImageData(d, 0, 0);
+  const t = new T3.CanvasTexture(c); t.wrapS = t.wrapT = T3.RepeatWrapping; t.repeat.set(34, 34); t.colorSpace = 'srgb'; t.anisotropy = 8; return t;
+})();
+const floor = new T3.Mesh(new T3.CircleGeometry(42, 64), new T3.MeshStandardMaterial({ color: '#4c555a', map: felt, roughness: .97, envMapIntensity: 1.6 })); floor.material.name = 'floor'; floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const orbit = new T3.OrbitControls(cam, canvas); Object.assign(orbit, { enableDamping: true, dampingFactor: .09, minDistance: .55, maxDistance: 22, rotateSpeed: .85, zoomSpeed: 1.1, panSpeed: .9, minPolarAngle: .02, maxPolarAngle: Math.PI - .02 });
+
+/* ---- 鏡頭、提示、畫面大小 ---- */
+const move = (p, t, ms = 900) => { fly = { p0: cam.position.clone(), t0: orbit.target.clone(), p, t, at: performance.now() - (instant ? ms : 0), ms: lessMotion ? 1 : ms }; };
+const jump = f => { instant = true; f(); instant = false; };
+const say = (t, ms = 6000) => { if (dead) return; const h = $('#hint'); h.textContent = t; h.hidden = false; clearTimeout(saying); saying = setTimeout(() => { h.hidden = true; }, ms); };
+function cut(f) { clearTimeout(fading); canvas.style.opacity = 0; fading = setTimeout(() => { f(); canvas.style.opacity = 1; }, lessMotion ? 0 : 190); }
+function fit() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; gl.setPixelRatio(sharp); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+const watch = new ResizeObserver(fit); watch.observe(canvas);
+function pace(ms) {                                                                                // 手機跑不動就降一點解析度，保持順
+  if (document.hidden || ms > 400) return; slow = slow * .97 + (ms > 26 ? 1 : 0) * .03; if (slow > .6 && sharp > 1) { sharp = Math.max(1, sharp - .25); slow = .2; fit(); if (sharp <= 1.25 && sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = .016; sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.needsUpdate = true; } }
+}
+
+/* ---- 載入和離開 ---- */
+const pictures = p => ({ name: 'pictures', loadTexture(i) {                                          // 圖片直接從模型檔解開，不經過網址
+  const s = p.json.images[p.json.textures[i].source]; if (s.bufferView === undefined || !self.createImageBitmap) return null;
+  return p.getDependency('bufferView', s.bufferView).then(b => { const f = new Blob([b], { type: s.mimeType }); return createImageBitmap(f, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => createImageBitmap(f)); }).then(b => { const t = new T3.Texture(b); t.flipY = false; t.wrapS = t.wrapT = T3.RepeatWrapping; t.minFilter = T3.LinearMipmapLinearFilter; t.needsUpdate = true; p.associations.set(t, { textures: i }); return t; });
+} });
+const loaded = p => { $('#bar').style.width = p + '%'; $('#msg').textContent = `載入模型 ${Math.round(p)}%`; };
+async function bytes() {
+  const r = await fetch(WHAT.file, {signal: off.signal});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  if (!r.body) return r.arrayBuffer();
+  const data = new Uint8Array(WHAT.bytes), reader = r.body.getReader();
+  let pos = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    data.set(value, pos);
+    pos += value.length;
+    if (!dead) loaded(Math.min(99, pos * 100 / data.length));
+  }
+  if (pos !== data.length) throw new Error('Incomplete model');
+  return data.buffer;
+}
+async function model(data) { const glb = data || await bytes(), ld = new T3.GLTFLoader(); ld.register(pictures); return new Promise((ok, no) => ld.parse(glb, '', ok, no)); }
+async function warm(o) {                                                                            // 第一次打開要編譯好幾個材質：在背景一起做，畫面才不會停住好幾秒
+  $('#msg').textContent = '準備畫面'; await (busy = Promise.race([gl.compileAsync(o, cam, scene), new Promise(r => setTimeout(r, 9000))])); busy = null; if (!dead) scene.add(o);
+}
+function stop() {                                                                                 // 回選單時收乾淨，手機的記憶體才夠放下一隻
+  dead = true; off.abort(); gl.setAnimationLoop(null); watch.disconnect(); clearTimeout(saying); clearTimeout(fading); orbit.dispose();
+  const c = canvas.cloneNode(false); for (const k of ['style', 'width', 'height']) c.removeAttribute(k); canvas.replaceWith(c); busy ? busy.finally(clean) : clean();      // 還在準備畫面就離開：等它做完再收
+}
+function clean() {
+  scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture) { m[k].source?.data?.close?.(); m[k].dispose(); } m.dispose(); } }); scene.environment?.dispose(); sun.shadow.map?.dispose(); gl.dispose(); gl.forceContextLoss();
+}
+
+// Shares the existing T3, stage, orbit controls, file loader and route cleanup.
+const V=(...a)=>new T3.Vector3(...a);
+let modelRoot, bones, tracks={}, mode='stand',active='stand',focus='all',hold=lessMotion;
+let spin=false,time=0,roll=0,blend=0,buffer,loadedOK=false,flyTime=0;
+let heading=0,forwardSpeed=0,last=0,snap=true,yaw=0,manual=false;
+const biteSeconds=()=>tracks.bite.duration;
+const B=()=>bones.Skull.position,sp=i=>bones['Spine'+String(i).padStart(2,'0')].position;
+const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+function buttons(){
+  for(const b of document.querySelectorAll('[data-ouro]'))b.setAttribute('aria-pressed',b.dataset.ouro===mode);
+  for(const b of document.querySelectorAll('[data-ov]'))b.setAttribute('aria-pressed',b.dataset.ov===focus);
+  document.querySelector('[data-ouro="bite"]').textContent=mode==='bite'?'鬆開':'咬尾';
+  $('#pp').hidden=$('#spin').hidden=false;
+  $('#pp').setAttribute('aria-pressed',hold);$('#pp').textContent=hold?'播放':'暫停';
+  $('#spin').setAttribute('aria-pressed',spin)
+}
+function playClip(next){
+  // Preserve the current pose when interrupting the gait.
+  buffer=Object.values(bones).map(b=>[b.position.clone(),b.quaternion.clone(),b.scale.clone()]);
+  blend=.34;time=0;active=next;
+}
+function action(next){
+  if(!loadedOK)return;
+  if(next==='bite'&&mode==='bite')next='stand';
+  mode=next;hold=false;
+  if(active!=='bite'||roll<=0)playClip(next);
+  view('all');buttons()
+}
+function view(next){
+  focus=next;manual=false;spin=false;yaw=0;flyTime=.55;
+  buttons()
+}
+function pose(dt){
+  if(active==='bite'){
+    roll=clamp(roll+(mode==='bite'?dt:-dt*1.26),0,biteSeconds());
+    if(mode!=='bite'&&roll===0)playClip(mode);
+  }
+  const clip=tracks[active];time=(time+dt)%clip.duration;
+  const t=active==='bite'?roll:time;
+  for(const b of Object.values(bones)) b.scale.set(1,1,1);
+  for(const {value,read} of clip.items)value.fromArray(read.evaluate(t));
+  if(blend>0){
+    blend=Math.max(0,blend-dt);
+    let i=0;const a=ease(blend/.34);
+    for(const b of Object.values(bones)){
+      const [p,r,s]=buffer[i++];
+      b.position.lerp(p,a);b.quaternion.slerp(r,a);b.scale.lerp(s,a)
+    }
+  }
+  // Walk on a wide circular track. Heading and position persist across actions.
+  forwardSpeed+=((active==='walk'?(.74/.57/1.26):0)-forwardSpeed)*(1-Math.exp(-dt*10));
+  const radius=6.1;
+  heading+=dt*forwardSpeed/radius;
+  modelRoot.rotation.y=heading;
+  modelRoot.position.set(Math.sin(heading)*radius,0,radius*(Math.cos(heading)-1));
+  modelRoot.updateMatrixWorld(true);
+}
+const center=V(),u=V(),side=V(),axes=V(),d=V(),prev=V(),offset=V(),p1=V();
+let havePrev=false;
+const markers=[];
+function track(dt){
+  markers.length=0;
+  const add=(p,r)=>markers.push([p,r]);
+  for(let i=0;i<=55;i+=2)add(sp(i),i<25?.46:i<36?.30:i<47?.23:.15);
+  const head=B().clone().add(V(.45,.06,0).applyQuaternion(bones.Skull.quaternion));
+  add(head,.45);add(B().clone().add(V(.85,0,0).applyQuaternion(bones.Skull.quaternion)),.16);
+  for(const k of ['FrontL','FrontR','HindL','HindR']){
+    add(bones[k+'Paw'].position,.21);add(bones[k+'Shin'].position,.135)
+  }
+  const low=V(8,8,8),high=V(-8,-8,-8);
+  for(const [p,r] of markers){low.min(p1.copy(p).addScalar(-r));high.max(p1.copy(p).addScalar(r))}
+  center.addVectors(low,high).multiplyScalar(.5);center.y=Math.max(.31,center.y);center.x+=.16*(1-ease(roll/biteSeconds()*2));
+  const curled=ease((roll/biteSeconds()-.52)/.45);
+  const tall=ease((1.2-cam.aspect)/.8);
+  let radius=0;
+  switch(focus){
+    case 'head':center.copy(head);d.set(.58,.31,1);radius=.71;break;
+    case 'armor':center.copy(sp(13));d.set(-.45,1,.6).lerp(V(-1,.42,.53),curled);radius=.91;break;
+    case 'paw':center.copy(bones.FrontRPaw.position);d.set(.47,.45,1);radius=.50;break;
+    case 'tail':center.copy(sp(42));d.set(-.18,.69,1);radius=1.06;break;
+    case 'mouth':center.copy(B()).add(V(.67,-.05,.1).applyQuaternion(bones.Skull.quaternion));d.set(.3,.09,1);radius=.51;break;
+    default:d.set(.53+1.04*tall,.56+.44*tall,1).lerp(V(.03,.16,1),curled);
+  }
+  d.normalize();
+  if(spin)yaw+=dt*.36;
+  d.applyAxisAngle(axes.set(0,1,0),yaw);
+  const ty=Math.tan(cam.fov*Math.PI/360),tx=ty*cam.aspect;
+  side.set(d.z,0,-d.x).normalize();axes.crossVectors(d,side);
+  let dist=radius/Math.min(ty,tx);
+  if(!radius){
+    for(const [p,r] of markers){
+      u.copy(p).sub(center);
+      dist=Math.max(dist,u.dot(d)+Math.max((Math.abs(u.dot(side))+r+.058)/tx,(Math.abs(u.dot(axes))+r+.075)/ty));
+    }
+    dist=Math.min(21,dist*(1.083+.123*Math.sin(Math.PI*roll/biteSeconds())));
+  }
+  modelRoot.localToWorld(center);d.applyAxisAngle(axes.set(0,1,0),heading);
+  if(manual){
+    if(havePrev){offset.copy(center).sub(prev);orbit.target.add(offset);cam.position.add(offset)}
+  }else{
+    const k=snap?1:1-Math.exp(-dt*(flyTime>0?8:10));
+    cam.position.lerp(d.multiplyScalar(dist).add(center),k);orbit.target.lerp(center,k);snap=false;
+  }
+  prev.copy(center);havePrev=true;flyTime-=dt;
+  orbit.update();floor.visible=cam.position.y>.015;
+  sun.target.position.copy(modelRoot.position);sun.target.position.y=.48;sun.position.copy(sun.target.position).add(SUN);
+  fill.intensity=floor.visible?1.09:2.8
+}
+orbit.addEventListener('start',()=>{if(!loadedOK)return;manual=true;spin=false;buttons()});
+on(document,'click',e=>{
+  const b=e.target.closest('button');if(!loadedOK||!b)return;
+  $('#hint').hidden=true;
+  if(b.dataset.ouro)action(b.dataset.ouro);
+  if(b.dataset.ov)view(b.dataset.ov);
+  if(b.id==='pp'){hold=!hold;buttons()}
+  if(b.id==='spin'){manual=false;spin=!spin;buttons()}
+});
+function draw(now){
+  const ms=last?now-last:0;last=now;const dt=Math.min(.15,ms/1000);
+  if(!loadedOK||dead)return;
+  pace(ms);if(!hold)pose(dt);track(dt);gl.render(scene,cam);
+}
+async function initOuro(){
+  const g=await model();
+  if(dead)return;
+  modelRoot=g.scene;bones={};
+  modelRoot.traverse(b=>{
+    if(b.isBone)bones[b.name]=b;
+    if(!b.isMesh)return;
+    b.frustumCulled=false;b.castShadow=true;b.receiveShadow=true;
+    if(b.material.map)b.material.map.anisotropy=Math.min(4,gl.capabilities.getMaxAnisotropy());
+    b.material.shadowSide=2;
+  });
+  for(const c of g.animations){
+    tracks[c.name]={duration:c.duration,items:c.tracks.map(tr=>{
+      const [id,key]=tr.name.split('.');
+      if(!bones[id])throw Error('Missing bone '+id);
+      return {value:bones[id][key],read:tr.createInterpolant()}
+    })};
+  }
+  if(!tracks.bite||!tracks.walk)throw Error('Motion tracks missing');
+  sun.position.copy(SUN);sun.intensity=2.56;rim.intensity=1.45;
+  scene.environmentIntensity=.41;
+  floor.material.color.set('#3c464a');
+  floor.material.envMapIntensity=1.08;sun.shadow.normalBias=.004;sun.shadow.bias=-.00012;
+  fit();pose(0);track(0);
+  await warm(modelRoot);if(dead)return;
+  loadedOK=true;buttons();$('#load').hidden=true;
+  say(matchMedia('(pointer: fine)').matches?'按住拖曳轉動，滾輪放大':'單指轉動，雙指放大',3000);
+
+  gl.setAnimationLoop(draw);
+}
+initOuro().catch(e=>{if(dead)return;$('#msg').textContent='模型載入失敗，請重新整理再試一次。';console.error(e)});
+return stop;
+
+
+}
+const KIND = { python: [python, '藍眼白球蟒'], dragon: [dragon, '鬆獅蜥'], armadillo: [ouroborus, '犰狳蜥'], tank: [tank, '造景缸'], planet: [planet, '小星球'], goods: [goods, '商品區', '藍眼白球蟒造型躲避屋'] }, only = document.querySelector('#model')?.dataset.kind; let leave = null, at = null;      // only：單一檔案版，只有一隻、沒有選單
 function route() {
   const q = s => document.querySelector(s), h = only || location.hash.slice(1), k = h === 'logo' ? 'goods' : h, go = KIND[k] ? k : ''; if (go === at) return; leave?.(); leave = null; at = go;
   q('#menu').hidden = !!go; q('#stage').hidden = q('#load').hidden = !go; for (const p of document.querySelectorAll('.panel')) p.hidden = p.dataset.for !== go; for (const s of ['#mf', '#prop', '#coin', '#pp', '#spin', '#hint', '#lap', '#pad', '#pin']) q(s).hidden = true;

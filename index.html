@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>爬蟲 3D 模型</title>
-<meta name="description" content="藍眼白球蟒和鬆獅蜥，可以用手指轉動、放大。球蟒會探索、縮球、放鬆、爬行，還會捲成躲避屋，按暫停可以存成 3MF 列印檔。鬆獅蜥會爬行、點頭、揮手、鼓鬍子、曬太陽。小星球走一圈會回到原點，鬆獅蜥和藍眼白也在裡面，可以帶著牠們走。造景缸有沙漠缸和森林缸，兩隻各住一缸。商品區有 3D 列印的球蟒造型躲避屋。">
+<meta name="description" content="藍眼白球蟒、鬆獅蜥和犰狳蜥，可以用手指轉動、放大。球蟒會探索、縮球、放鬆、爬行，還會捲成躲避屋，按暫停可以存成 3MF 列印檔。鬆獅蜥會爬行、點頭、揮手、鼓鬍子、曬太陽。犰狳蜥會爬行、張望、曬太陽、咬尾和鬆開。小星球走一圈會回到原點，鬆獅蜥和藍眼白也在裡面，可以帶著牠們走。造景缸有沙漠缸和森林缸，兩隻各住一缸。商品區有 3D 列印的球蟒造型躲避屋。">
 <meta name="robots" content="noindex">
-<meta property="og:type" content="website"><meta property="og:title" content="爬蟲 3D 模型"><meta property="og:description" content="藍眼白球蟒和鬆獅蜥，可以用手指轉動、放大。球蟒會探索、縮球、放鬆、爬行，還會捲成躲避屋，按暫停可以存成 3MF 列印檔。鬆獅蜥會爬行、點頭、揮手、鼓鬍子、曬太陽。小星球走一圈會回到原點，鬆獅蜥和藍眼白也在裡面，可以帶著牠們走。造景缸有沙漠缸和森林缸，兩隻各住一缸。商品區有 3D 列印的球蟒造型躲避屋。"><meta property="og:url" content="https://xuanen1109.github.io/ball-python-3d/">
+<meta property="og:type" content="website"><meta property="og:title" content="爬蟲 3D 模型"><meta property="og:description" content="藍眼白球蟒、鬆獅蜥和犰狳蜥，可以用手指轉動、放大。球蟒會探索、縮球、放鬆、爬行，還會捲成躲避屋，按暫停可以存成 3MF 列印檔。鬆獅蜥會爬行、點頭、揮手、鼓鬍子、曬太陽。犰狳蜥會爬行、張望、曬太陽、咬尾和鬆開。小星球走一圈會回到原點，鬆獅蜥和藍眼白也在裡面，可以帶著牠們走。造景缸有沙漠缸和森林缸，兩隻各住一缸。商品區有 3D 列印的球蟒造型躲避屋。"><meta property="og:url" content="https://xuanen1109.github.io/ball-python-3d/">
 <meta property="og:image" content="https://xuanen1109.github.io/ball-python-3d/preview.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
 </head><body>
@@ -63,10 +63,25 @@ button:focus-visible,.card:focus-visible,#back:focus-visible{outline:3px solid #
 @media(max-height:480px){.item h2{font-size:16px}.item dl{font-size:12.5px;line-height:1.45;margin-top:2px;gap:0 10px}}
 @media(min-width:760px) and (max-width:1039px) and (min-height:481px){.sky .panel{grid-template-columns:minmax(max-content,3fr) minmax(max-content,2fr);gap:8px 20px}.sky .row:first-child{grid-column:1/-1}}@media(min-width:1040px),(max-height:480px){.sky .panel{grid-template-columns:minmax(max-content,5.4fr) minmax(max-content,3.3fr) minmax(max-content,2.3fr);gap:18px}}@media(max-height:480px){.sky .panel{gap:10px}}
 @media(prefers-reduced-motion:no-preference){button{transition:background .15s}}
+#cards .card{grid-column:auto}
+.card[href="#armadillo"] img{object-fit:cover;background:#30393d}
+@media(max-aspect-ratio:1/1){#cards{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(128px,1fr));grid-auto-flow:row}#cards .card img{object-position:center}#cards .card b{font-size:clamp(16px,4.7vw,22px);padding:35px 12px 12px}#cards .card small{font-size:12px}}
+@media(min-aspect-ratio:1/1) and (min-height:521px){#menu{--c:min(calc((100vw - 56px)/3),calc((100dvh - 104px)/2),522px)}#cards{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:var(--c)}}
+@media(max-height:520px) and (min-aspect-ratio:1/1){#menu{--w:min(1640px,calc((100vh - 98px)*6 + 60px))}#cards{grid-template-columns:repeat(6,minmax(0,1fr))}#cards .card b{font-size:clamp(12px,2vw,18px);padding:24px 6px 6px}}
+@media(max-width:374px) and (orientation:portrait){.panel[data-for="armadillo"]{padding-inline:8px}.panel[data-for="armadillo"] .row{grid-template-columns:32px 1fr;gap:4px}.panel[data-for="armadillo"] .b{gap:4px}}
+@media(max-aspect-ratio:1/1){
+#cards .card:is([href="#python"],[href="#dragon"],[href="#goods"],[href="#armadillo"]) img{height:auto;aspect-ratio:1/1;top:45%;transform:translateY(-50%);object-fit:cover;mask-image:linear-gradient(to bottom,transparent 0%,black 9%,black 90%,transparent)}
+#cards .card[href="#armadillo"] img{object-position:55% center}
+#cards .card[href="#dragon"] img{object-fit:contain}
+#cards .card[href="#goods"] img{object-fit:contain}
+#cards .card[href="#planet"] img{object-position:center}
+}
+@media(min-aspect-ratio:1/1) and (max-height:520px){#cards .card small{display:none}#cards .card b{padding:28px 7px 7px;font-size:clamp(12px,1.78vw,18px)}}
 </style>
 <main id="menu"><h1>爬蟲 3D 模型</h1><div id="cards">
 <a class="card" href="#python"><img src="menu-python.jpg" alt=""><b>藍眼白球蟒</b></a>
 <a class="card" href="#dragon"><img src="menu-dragon.jpg" alt=""><b>鬆獅蜥</b></a>
+<a class="card" href="#armadillo"><img src="menu-armadillo.jpg?v=8b3097e79d" alt=""><b>犰狳蜥</b></a>
 <a class="card" href="#tank"><img src="menu-tank.jpg" alt=""><b>造景缸<small>沙漠缸和森林缸</small></b></a>
 <a class="card" href="#planet"><img src="menu-planet.jpg" alt=""><b>小星球<small>走一圈會回到原點</small></b></a>
 <a class="card" href="#goods"><img src="menu-goods.jpg" alt=""><b>商品區<small>3D 列印躲避屋</small></b></a>
@@ -84,6 +99,10 @@ button:focus-visible,.card:focus-visible,#back:focus-visible{outline:3px solid #
 <nav class="panel two" data-for="dragon" aria-label="操作" hidden>
 <div class="row"><span>動作</span><div class="b six"><button data-d="stand">站著</button><button data-d="walk">爬行</button><button data-d="bob">點頭</button><button data-d="wave">揮手</button><button data-d="puff">鼓鬍子</button><button data-d="bask">曬太陽</button></div></div>
 <div class="row"><span>看</span><div class="b"><button data-w="all">全身</button><button data-w="head">頭</button><button data-w="beard">鬍子</button><button data-w="back">背</button><button data-w="belly">腹部</button><button data-w="foot">腳爪</button><button data-w="tail">尾巴</button></div></div>
+</nav>
+<nav class="panel two" data-for="armadillo" aria-label="犰狳蜥操作" hidden>
+<div class="row"><span>動作</span><div class="b five"><button data-ouro="stand">站著</button><button data-ouro="walk">爬行</button><button data-ouro="look">張望</button><button data-ouro="sun">曬太陽</button><button data-ouro="bite">咬尾</button></div></div>
+<div class="row"><span>看</span><div class="b six"><button data-ov="all">全身</button><button data-ov="head">頭</button><button data-ov="armor">背甲</button><button data-ov="paw">腳爪</button><button data-ov="tail">尾巴</button><button data-ov="mouth">嘴巴</button></div></div>
 </nav>
 <nav class="panel two" data-for="planet" aria-label="操作" hidden>
 <div class="row"><span>去</span><div class="b five"><button data-p="sand">紅沙漠</button><button data-p="rock">大石頭</button><button data-p="creek">小溪</button><button data-p="grass">草原</button><button data-p="mound">蟻丘</button></div></div>
@@ -122,6 +141,6 @@ button:focus-visible,.card:focus-visible,#back:focus-visible{outline:3px solid #
   }, true);
 }
 </script>
-<script src="viewer.js?v=e7eb3f68"></script>
+<script src="viewer.js?v=24d08d0a79"></script>
 
 </body></html>
