@@ -8477,7 +8477,7 @@ return new Dragon({"bones":[["pelvis",-1,[-0.01,0.5,0.3]],["sp1",0,[0.0,0.58,0.6
 const V=(...a)=>new T3.Vector3(...a);
 let modelRoot, bones, tracks={}, mode='stand',active='stand',focus='all',hold=lessMotion;
 let spin=false,time=0,roll=0,blend=0,buffer,loadedOK=false,flyTime=0;
-let blendSpan=.32,braking=0;
+let blendSpan=.32,braking=0,from='stand';
 let heading=0,last=0,snap=true,yaw=0,manual=false;
 const biteSeconds=()=>tracks.bite.duration;
 const B=()=>bones.Skull.position,sp=i=>bones['Spine'+String(i).padStart(2,'0')].position;
@@ -8489,13 +8489,18 @@ const strideScale=.8, pivot=V(.5,0,.12), axisY=V(0,1,0), axisZ=V(0,0,1);
 const rootAt=V(), pin=V(), reachV=V(), poleV=V(), bendV=V(), elbow=V();
 const sideV=V(),yV=V(),zV=V(),xV=V(),frameM=new T3.Matrix4(),soleQ=new T3.Quaternion();
 const heelQ=new T3.Quaternion(),deltaQ=new T3.Quaternion(),neckQ=new T3.Quaternion();
+/* 四隻腳照新模型自己的樣子站。數字量自模型原本的站姿：
+   k 肩、髖在脊椎第幾節；at 離脊椎多低、多外面；foot 站著時腳掌離肩、髖多前面、多外面，go 爬行，sun 趴著；line、knee 原本整條腿和膝（肘）的方向；
+   flat 把腳底轉平；pin 腕、踝離地多高。舊動作檔的肩、髖比較高也比較外面，套在腿短的新模型上，腿根會被拉開、膝肘折得很急。 */
+const LIMB={
+  Front:{k:6.62,at:[-.180,.243],upper:.402,lower:.260,foot:[.19,.33],go:[.14,.27],sun:[.26,.40],apart:.07,line:[.162,-.416,.238],knee:[.008,-.228,.331],turn:.38,dir:-.14,out:.20,flat:.42,pin:.061},
+  Hind:{k:21.42,at:[-.133,.275],upper:.391,lower:.158,foot:[-.04,.385],go:[.04,.37],sun:[-.10,.43],apart:-.07,line:[-.049,-.329,.374],knee:[-.086,-.180,.336],turn:1.027,dir:1.10,out:-.12,flat:.14,pin:.072}
+};
+const RISE={stand:[.22,.16,.03],look:[.22,.16,.03],walk:[.15,.11,.03],sun:[.03,0,0]};   // 身體抬高多少：脖子、肩、髖；尾巴後半段不動。站著時胸口撐起來、屁股放低，照真的犰狳蜥
 const feet=gait.feet.map(f=>{
-  const front=f.front,side=-f.side;
-  const name=(front?'Front':'Hind')+f.k[1];
-  const homeX=(front?.685:-.650)+side*(front?.086:-.096);
-  return {f,name,front,side,upper:front?0.402:0.391,lower:front?0.260:0.158,pinY:front?0.105:0.099,
-    dx:homeX-strideScale*(f.ball[2]-gait.mid0[1]),
-    dz:side*(front?.684:.705)+ (front?.024:-.039)+strideScale*(f.ball[0]-gait.mid0[0])};
+  const front=f.front,side=-f.side,L=LIMB[front?'Front':'Hind'],at=([x,y,z])=>V(x,y,z*side),line=at(L.line).normalize(),pole=at(L.knee);
+  pole.addScaledVector(line,-pole.dot(line)).normalize();
+  return {...L,f,front,side,name:(front?'Front':'Hind')+f.k[1],line,pole,spot:{},sole:{},lean:0,dx:0,dz:0,wx:0,wz:0,mix:0,was:0,goal:V(),goalQ:new T3.Quaternion(),late:front?side>0:side<0};
 });
 let stepMix=0,tailMix=0,glance=0,firstWalk=true,strollTime=0;
 function moveController(dt){
@@ -8526,37 +8531,86 @@ function segment(b,a,end,n){
   b.position.copy(a);
   b.quaternion.setFromRotationMatrix(frameM.makeBasis(xV,yV,zV));
 }
-function plant({f,name,front,side,upper,lower,pinY,dx,dz}){
-  const arm=bones[name+'Arm'],shin=bones[name+'Shin'],foot=bones[name+'Paw'];
-  const rest=arm.position,rib=bones[front?'Spine07':'Spine22'];
-  const alpha=f.yaw-heading;
+const still=m=>m==='stand'||m==='look'||m==='sun'||m==='walk';
+const hipP=V(),hipQ=new T3.Quaternion(),swingQ=new T3.Quaternion(),legV=V(),oldP=[],oldT=V(),newT=V(),lift=[];for(let i=0;i<56;i++){oldP.push(V());lift.push(0)}
+const along=(i,[neck,chest,hip])=>i<LIMB.Front.k?chest+(neck-chest)*(1-i/LIMB.Front.k):i<LIMB.Hind.k?chest+(hip-chest)*(i-LIMB.Front.k)/(LIMB.Hind.k-LIMB.Front.k):hip*(1-ease((i-LIMB.Hind.k)/17));
+// 把身體抬到新模型站著該有的高度，每一節跟著轉，皮不會斜掉
+function raise(walking){
+  const a=RISE[active],b=RISE.stand;
+  for(let i=0;i<56;i++){oldP[i].copy(sp(i));lift[i]=active==='walk'?along(i,b)+(along(i,a)-along(i,b))*walking:along(i,a)}
+  for(let i=0;i<56;i++)sp(i).y+=(lift[Math.max(0,i-1)]+2*lift[i]+lift[Math.min(55,i+1)])/4;
+  for(let i=0;i<56;i++){
+    const p=Math.max(0,i-1),n=Math.min(55,i+1);
+    deltaQ.setFromUnitVectors(oldT.subVectors(oldP[p],oldP[n]).normalize(),newT.subVectors(sp(p),sp(n)).normalize());
+    bones['Spine'+String(i).padStart(2,'0')].quaternion.premultiply(deltaQ);
+    if(!i)for(const h of [bones.Jaw,bones.Skull]){h.position.sub(oldP[0]).applyQuaternion(deltaQ).add(sp(0));h.quaternion.premultiply(deltaQ)}
+  }
+}
+function trunk(k){
+  const i=Math.floor(k),a=bones['Spine'+String(i).padStart(2,'0')],b=bones['Spine'+String(i+1).padStart(2,'0')];
+  hipP.lerpVectors(a.position,b.position,k-i);hipQ.slerpQuaternions(a.quaternion,b.quaternion,k-i);
+}
+function socket(l){trunk(l.k);bones[l.name+'Arm'].position.set(0,l.at[0],l.side*l.at[1]).applyQuaternion(hipQ).add(hipP)}
+function step(l,q,yaw,tilt){        // 腳底踩平，腳尖朝 yaw；tilt 是抬腳時腳跟先起來
+  q.setFromAxisAngle(axisY,yaw).multiply(heelQ.setFromAxisAngle(axisZ,l.flat));
+  return q.multiply(heelQ.setFromAxisAngle(axisY,-l.side*l.dir)).multiply(heelQ.setFromAxisAngle(axisZ,tilt)).multiply(heelQ.setFromAxisAngle(axisY,l.side*(l.dir-l.turn)));
+}
+function bend(l){                   // 肩（髖）和腳掌定了，照腳長算肘（膝）。彎的方向是模型原本的方向跟著腳轉過去，皮扭得最少
+  const arm=bones[l.name+'Arm'],foot=bones[l.name+'Paw'],max=l.upper+l.lower-.009;
+  trunk(l.k);reachV.copy(foot.position).sub(arm.position);
+  let d=Math.max(.06,reachV.length());reachV.normalize();
+  if(d>max){d=max;foot.position.copy(arm.position).addScaledVector(reachV,d)}
+  swingQ.setFromUnitVectors(legV.copy(l.line).applyQuaternion(hipQ),reachV);
+  poleV.copy(l.pole).applyQuaternion(hipQ).applyQuaternion(swingQ);
+  bendV.crossVectors(reachV,poleV).multiplyScalar(l.front?-l.side:l.side);
+  const a=(l.upper*l.upper-l.lower*l.lower+d*d)/(2*d);
+  elbow.copy(arm.position).addScaledVector(reachV,a).addScaledVector(poleV,Math.sqrt(Math.max(0,l.upper*l.upper-a*a)));
+  legV.copy(arm.position);segment(arm,legV,elbow,bendV);segment(bones[l.name+'Shin'],elbow,foot.position,bendV);
+}
+function stance(){
+  const key=active==='sun'?'sun':'stand';
+  for(const l of feet){socket(l);const foot=bones[l.name+'Paw'];foot.position.copy(l.spot[key]);foot.quaternion.copy(l.sole[key]);l.mix=l.was=0;bend(l)}
+}
+function plan(){                    // 先算好站著和趴著時四隻腳踩在哪；爬行的落腳點也從站著的位置開始，起步時腳不會滑
+  const was=active;
+  for(const key of ['stand','sun']){
+    active=key;for(const {value,read} of tracks[key].items)value.fromArray(read.evaluate(0));raise(0);
+    for(const l of feet){
+      socket(l);const y=Math.atan2(-legV.set(1,0,0).applyQuaternion(hipQ).z,legV.x),go=key==='sun'?l.sun:l.foot;
+      l.spot[key]=V(go[0]+l.side*l.apart,0,l.side*go[1]).applyAxisAngle(axisY,y).add(bones[l.name+'Arm'].position);l.spot[key].y=l.pin;
+      l.sole[key]=step(l,new T3.Quaternion(),y-l.side*l.out,0);
+      if(key==='stand'){l.lean=y;l.dx=l.spot.stand.x-pivot.x-strideScale*(l.f.ball[2]-gait.mid0[1]);l.dz=l.spot.stand.z-pivot.z+strideScale*(l.f.ball[0]-gait.mid0[0])}
+    }
+  }
+  active='walk';for(const l of feet){l.wx=l.wz=0}
+  for(let n=0;n<8;n++){
+    for(const {value,read} of tracks.walk.items)value.fromArray(read.evaluate(n/8*tracks.walk.duration));raise(1);
+    for(const l of feet){socket(l);const p=bones[l.name+'Arm'].position;l.wx+=p.x/8;l.wz+=p.z/8}
+  }
+  for(const l of feet){l.wx+=l.go[0]-pivot.x-strideScale*(l.f.ball[2]-gait.mid0[1]);l.wz+=l.side*l.go[1]-pivot.z+strideScale*(l.f.ball[0]-gait.mid0[0])}
+  active=was;
+}
+function settle(p){                 // 換動作時，腳分兩批踏到新的位置，不在地上拖
+  for(const l of feet){
+    const foot=bones[l.name+'Paw'],[a,q]=buffer[l.slot],k=ease((p-(l.late?.4:0))/.6);
+    foot.position.lerpVectors(a,l.goal,k);foot.position.y+=Math.min(.08,.5*Math.hypot(l.goal.x-a.x,l.goal.z-a.z))*Math.sin(Math.PI*k);
+    foot.quaternion.copy(q).slerp(l.goalQ,k);bend(l);
+  }
+}
+function plant(l){
+  const {f,side}=l,foot=bones[l.name+'Paw'],alpha=f.yaw-heading;
+  socket(l);
+  // 從站著的落腳點換到爬行的落腳點，只在腳抬起來的時候換
+  if(f.go<0)l.was=l.mix;else l.mix=l.was+((mode==='walk'?1:0)-l.was)*ease(f.go);
   // Offset in the foot's touchdown frame. Never rotate a planted foot
   // with the torso, even if the animal changes direction mid-stride.
   pin.set(f.z-gait.z,0,-(f.x-gait.x)).multiplyScalar(strideScale).applyAxisAngle(axisY,-heading);
-  pin.add(xV.set(dx,0,dz).applyAxisAngle(axisY,alpha)).add(pivot);
-  const lift=f.lift*strideScale;
-  const swing=Math.max(0,f.go),w=lift/.16;
-  pin.y=pinY+lift;
-  pin.z+=side*.05*w;
-  soleQ.setFromAxisAngle(axisY,alpha-side*((front?.38:1.027)+.218*w));
-  const tilt=-.26*Math.sin(2*Math.PI*swing)*w;
-  soleQ.multiply(heelQ.setFromAxisAngle(axisZ,tilt));
-  // Limit reach on the outside of tight turns. The two link IK uses
-  // constant lengths even at toe-off and during the landing.
-  reachV.copy(pin).sub(rest);
-  let length=Math.max(.06,reachV.length());
-  reachV.normalize();
-  if(length>upper+lower-.009){
-    length=upper+lower-.009;
-    pin.copy(rest).addScaledVector(reachV,length);
-  }
-  poleV.set(front?-.86:.88,front?.134:.018,.79*side).applyQuaternion(rib.quaternion);
-  poleV.addScaledVector(reachV,-poleV.dot(reachV)).normalize();
-  bendV.crossVectors(reachV,poleV).multiplyScalar(front?-side:side);
-  const a=(upper*upper-lower*lower+length*length)/(2*length);
-  elbow.copy(rest).addScaledVector(reachV,a).addScaledVector(poleV,Math.sqrt(Math.max(0,upper*upper-a*a)));
-  segment(arm,rest,elbow,bendV);segment(shin,elbow,pin,bendV);
-  foot.position.copy(pin);foot.quaternion.copy(soleQ);
+  pin.add(xV.set(l.dx+(l.wx-l.dx)*l.mix,0,l.dz+(l.wz-l.dz)*l.mix).applyAxisAngle(axisY,alpha)).add(pivot);
+  const up=f.lift*strideScale,w=up/.16;
+  pin.y=l.pin+up;pin.z+=side*.05*w;
+  foot.position.copy(pin);
+  step(l,foot.quaternion,alpha+l.lean*(1-l.mix)-side*(l.out+.218*w),-.26*Math.sin(2*Math.PI*Math.max(0,f.go))*w);
+  bend(l);
 }
 function retarget(){
   for(const limb of feet)plant(limb);
@@ -8696,8 +8750,8 @@ function buttons(){
 function playClip(next){
   // Preserve the current pose when interrupting the gait.
   buffer=Object.values(bones).map(b=>[b.position.clone(),b.quaternion.clone(),b.scale.clone()]);
-  blend=next==='sun'?.67:next==='bite'?.205:.32;
-  blendSpan=blend;time=0;active=next;
+  blend=next==='sun'?.67:next==='bite'?.205:active==='sun'?.5:.32;
+  blendSpan=blend;time=0;from=active;active=next;
 }
 function action(next){
   if(!loadedOK)return;
@@ -8758,16 +8812,18 @@ function pose(dt){
         else value.lerp(xV.fromArray(sample),1-w);
       }
     }
-    retarget();
-  }
+    raise(w);retarget();
+  }else if(still(active)){raise(0);stance()}
   alive(dt);
   if(blend>0){
     blend=Math.max(0,blend-dt);
+    for(const l of feet){l.goal.copy(bones[l.name+'Paw'].position);l.goalQ.copy(bones[l.name+'Paw'].quaternion)}
     let i=0;const a=ease(blend/blendSpan);
     for(const b of Object.values(bones)){
       const [p,r,s]=buffer[i++];
       b.position.lerp(p,a);b.quaternion.slerp(r,a);b.scale.lerp(s,a)
     }
+    if(still(active)&&still(from))settle(1-blend/blendSpan);
   }
   if(active==='release'&&time>=clip.duration)playClip(mode);
   modelRoot.updateMatrixWorld(true);
@@ -8937,7 +8993,7 @@ async function initOuro(){
     `);
   };
   floor.material.envMapIntensity=1.08;sun.shadow.normalBias=.004;sun.shadow.bias=-.00012;
-  fit();pose(0);track(0);
+  for(const l of feet)l.slot=Object.keys(bones).indexOf(l.name+'Paw');plan();fit();pose(0);track(0);
   await warm(modelRoot);if(dead)return;
   loadedOK=true;buttons();$('#load').hidden=true;
   setTimeout(()=>{if(!dead)loadCoilModel()},1200);
