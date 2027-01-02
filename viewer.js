@@ -8148,7 +8148,7 @@ return stop;
 /* 選單：網址 # 後面是 python 就放球蟒，是 dragon 就放鬆獅蜥，是 tank 就是造景缸，是 planet 就是小星球，是 goods 就是商品區（logo 也是，直接打開 LOGO 那一格），沒有就看選單。換一隻時先把上一隻收乾淨。
    要加新的物種：寫一個像 dragon.js 的檔、在 build.py 加一段、在 index.src.html 加一張卡片和一排按鈕、在這裡加一行。 */
 function ouroborus(product=false){
-const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), WHAT=product?{file:'coil.glb?v=4753897cde',bytes:23845616,back:'#dfe5e8'}:{file:'armadillo.glb?v=611ea00659',bytes:15252572};
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), WHAT=product?{file:'coil.glb?v=4753897cde',bytes:23845616,back:'#dfe5e8'}:{file:'armadillo.glb?v=436ccbedb9',bytes:10539124};
 /* 共用的舞台：畫面、燈光、絨布地板、鏡頭移動、提示、載入模型、存檔、離開時收乾淨。build.py 會各放一份到球蟒、鬆獅蜥和商品區的程式裡。
    要先有：T3（three.js r170）、clamp、WHAT（{ file: 模型檔名, bytes: 大小, back: 背景色（可以沒有） }） */
 const $ = q => document.querySelector(q), canvas = $('#c'), lessMotion = matchMedia('(prefers-reduced-motion:reduce)').matches, off = new AbortController, on = (who, what, f, o) => who.addEventListener(what, f, { ...o, signal: off.signal });      // on：離開這一頁時會自動拿掉
@@ -8361,7 +8361,7 @@ const frame3 = (a, n) => { const x = norm(a), z = norm(plus(n, x, -dot(n, x))), 
 const blendRot = (a, b, t) => { if (t <= 0) return a; if (t >= 1) return b; const d = mul(b, flip(a)), c = hold((d[0] + d[4] + d[8] - 1) / 2, -1, 1), w = Math.acos(c); if (w < 1e-6) return b; const u = norm([d[7] - d[5], d[2] - d[6], d[3] - d[1]]); return mul(around(u, w * t), a); };
 
 const KF = 1.2, KH = .8, KB = .5, WBACK = 40, WDOWN = 52;      // 手肘、膝蓋往外張多少：前腳往後伸、後腳往前收、點頭壓低的時候，才不會插進肚子；揮手時手腕最多往後折 40 度、往下折 52 度
-const GAIT = { speed: 1.68, beat: .78, down: .60, off: { hL: 0, fL: .42, hR: .5, fR: .92 }, hip: 18 * DEG, shoulder: 13 * DEG };      // 爬行：一步 .78 秒、走 10 公分，每隻腳六成的時間踩在地上，對角的腳差不多一起走；骨盆左右轉 18 度、肩膀反方向轉 13 度
+const GAIT = { speed: 1.2, beat: .92, down: .60, off: { hL: 0, fL: .42, hR: .5, fR: .92 }, hip: 18 * DEG, shoulder: 13 * DEG };      // 爬行：一步 .78 秒、走 10 公分，每隻腳六成的時間踩在地上，對角的腳差不多一起走；骨盆左右轉 18 度、肩膀反方向轉 13 度
 const MODES = ['stand', 'walk', 'bob', 'wave', 'puff', 'bask'];
 /* 點頭：照真的影片一格一格量的。1＝前腳撐直、頭仰起來，-1＝壓到下巴快碰地。每下只要 .16 秒，上下都會停一下，一次比一次小 */
 const BOB = [[0, 0], [.35, .45], [.62, .45], [.74, .65], [.92, -1], [1.28, -1], [1.45, 1], [1.95, .86], [2.11, -.95], [2.27, -.95], [2.43, .80], [2.75, .72], [2.91, -.80], [3.06, -.80], [3.22, .62], [3.51, .56], [3.67, -.55], [3.79, -.55], [3.95, .50], [4.2, .46], [4.36, -.32], [4.48, -.32], [4.64, .42], [4.9, .40], [5.05, -.10], [5.17, -.10], [5.33, .36], [5.62, .34], [5.76, .08], [5.86, .08], [6.02, .32], [7.4, .28], [8.2, 0], [9, 0]];
@@ -8400,7 +8400,7 @@ class Dragon {
     this.walk(dt); this.glance(dt); this.solve(dt);
   }
   roam(dt) {                                                                                       // 爬行：在幾個點之間慢慢逛，走一段停一下看看
-    const go = this.mode === 'walk'; if (go) { this.next.walk -= dt; if (this.next.walk < 0) { this.rest = 1.1 + .8 * this.rnd(); this.next.walk = this.rest + 6 + 4 * this.rnd(); } } this.rest = Math.max(0, (this.rest || 0) - dt);
+    const go = this.mode === 'walk'; if (go) { this.next.walk -= dt; if (this.next.walk < 0) { this.rest = 1.9 + 1.7 * this.rnd(); this.next.walk = this.rest + 3.4 + 3 * this.rnd(); } } this.rest = Math.max(0, (this.rest || 0) - dt);
     const want = go && !this.rest && this.gain.bask < .25 && !this.gain.wave ? GAIT.speed : 0; this.speed = Math.max(0, this.to('speed', want, want ? 3.2 : 4.5, dt)); if (!want && this.speed < .012) this.speed = 0; this.pace += ((want ? lerp(this.speed, want, .5) : this.speed * .7) - this.pace) * (1 - Math.exp(-dt * 9));      // 腳要踩在哪，看接下來會走多快
     if (go) { const far = this.goal && Math.hypot(this.goal[0] - this.x, this.goal[1] - this.z); if (!this.goal || far < 1.6) { const a = Math.atan2(this.x, this.z) + Math.PI * (.62 + .76 * this.rnd()), r = 3.2 + 1.8 * this.rnd(); this.goal = [Math.sin(a) * r, Math.cos(a) * r]; } }
     const turn = go && this.goal ? hold(wrap(Math.atan2(this.goal[0] - this.x, this.goal[1] - this.z) - this.head) * .8, -.36, .36) : 0; this.spin = this.to('spin', turn, 2.2, dt) * Math.min(1, this.speed / GAIT.speed * 1.4); this.head += this.spin * dt;
@@ -8492,8 +8492,8 @@ const heelQ=new T3.Quaternion(),deltaQ=new T3.Quaternion(),neckQ=new T3.Quaterni
 const feet=gait.feet.map(f=>{
   const front=f.front,side=-f.side;
   const name=(front?'Front':'Hind')+f.k[1];
-  const homeX=(front?.657:-.692)+side*(front?.086:-.096);
-  return {f,name,front,side,upper:front?.405:.436,lower:front?.361:.387,
+  const homeX=(front?.685:-.650)+side*(front?.086:-.096);
+  return {f,name,front,side,upper:front?0.402:0.391,lower:front?0.260:0.158,pinY:front?0.105:0.099,
     dx:homeX-strideScale*(f.ball[2]-gait.mid0[1]),
     dz:side*(front?.684:.705)+ (front?.024:-.039)+strideScale*(f.ball[0]-gait.mid0[0])};
 });
@@ -8513,7 +8513,7 @@ function moveController(dt){
   rootAt.set(gait.z-gait.mid0[1],0,-(gait.x-gait.mid0[0])).multiplyScalar(strideScale);
   modelRoot.rotation.y=heading;
   modelRoot.position.copy(rootAt).add(pivot).sub(xV.copy(pivot).applyAxisAngle(axisY,heading));
-  const v=clamp(gait.speed/1.68,0,1);
+  const v=clamp(gait.speed/1.2,0,1);
   stepMix+=(v-stepMix)*(1-Math.exp(-dt*13));
   tailMix+=(v-tailMix)*(1-Math.exp(-dt*4));
   glance+=((active==='walk'?(gait.gaze[0]+gait.spin*.30):0)-glance)*(1-Math.exp(-dt*9));
@@ -8526,7 +8526,7 @@ function segment(b,a,end,n){
   b.position.copy(a);
   b.quaternion.setFromRotationMatrix(frameM.makeBasis(xV,yV,zV));
 }
-function plant({f,name,front,side,upper,lower,dx,dz}){
+function plant({f,name,front,side,upper,lower,pinY,dx,dz}){
   const arm=bones[name+'Arm'],shin=bones[name+'Shin'],foot=bones[name+'Paw'];
   const rest=arm.position,rib=bones[front?'Spine07':'Spine22'];
   const alpha=f.yaw-heading;
@@ -8536,7 +8536,7 @@ function plant({f,name,front,side,upper,lower,dx,dz}){
   pin.add(xV.set(dx,0,dz).applyAxisAngle(axisY,alpha)).add(pivot);
   const lift=f.lift*strideScale;
   const swing=Math.max(0,f.go),w=lift/.16;
-  pin.y=.069+lift;
+  pin.y=pinY+lift;
   pin.z+=side*.05*w;
   soleQ.setFromAxisAngle(axisY,alpha-side*((front?.38:1.027)+.218*w));
   const tilt=-.26*Math.sin(2*Math.PI*swing)*w;
@@ -8590,6 +8590,101 @@ function retarget(){
   }
 }
 
+
+// Details taken from the reference videos. Resting armadillo lizards keep the head up,
+// breathe visibly along the flanks, and turn the head in quick small steps, then hold.
+const scan={yaw:0,pitch:0,vy:0,vp:0,ty:0,tp:0,next:1.4,t:0};
+const accQ=new T3.Quaternion(),stepQ=new T3.Quaternion(),pitchQ=new T3.Quaternion(),oldA=V(),oldB=V(),newA=V(),offV=V(),axisPitch=V(0,0,1);
+// Slide the tail along its curled path so the mouth closes on the same spot as the coiled
+// model (62% of the tail from its base); the last part of the tail runs on past the mouth.
+const tailP=[],tailQ=[];for(let i=0;i<56;i++){tailP.push(V());tailQ.push(new T3.Quaternion())}
+const tipV=V();
+function shiftBite(){
+  const w=ease(roll/biteSeconds());if(w<=0)return;
+  for(let i=26;i<=55;i++){const b=bones['Spine'+String(i).padStart(2,'0')];tailP[i].copy(b.position);tailQ[i].copy(b.quaternion)}
+  for(let k=27;k<=55;k++){
+    const u=k+3*w*ease((k-27)/17),b=bones['Spine'+String(k).padStart(2,'0')];
+    if(u<=55){const a=Math.min(Math.floor(u),54),t=u-a;b.position.lerpVectors(tailP[a],tailP[a+1],t);b.quaternion.slerpQuaternions(tailQ[a],tailQ[a+1],t)}
+    else{b.position.copy(tailP[55]).addScaledVector(tipV.subVectors(tailP[55],tailP[54]),u-55);b.quaternion.copy(tailQ[55])}
+  }
+}
+function alive(dt){
+  scan.t+=dt;
+  // Juvenile proportions, as in the reference photos: a larger head and eyes on the same body.
+  const HEAD=1.2;
+  bones.Jaw.position.sub(bones.Skull.position).multiplyScalar(HEAD).add(bones.Skull.position);
+  bones.Skull.scale.multiplyScalar(HEAD);bones.Jaw.scale.multiplyScalar(HEAD);
+  const curled=active==='bite'||active==='release';
+  // Breathing: widen and lift the trunk a little, most at mid body.
+  const br=.5+.5*Math.sin(scan.t*2*Math.PI/(active==='sun'?3.6:2.7));
+  if(!curled)for(let i=7;i<=26;i++){
+    const w=Math.sin(Math.PI*(i-7)/19),b=bones['Spine'+String(i).padStart(2,'0')];
+    b.scale.z*=1+.034*br*w;b.scale.y*=1+.022*br*w;
+  }
+  const paused=active==='walk'&&gait.speed<.05;
+  const calm=!curled&&(active==='stand'||active==='sun'||paused);
+  if(calm){
+    scan.next-=dt;
+    if(scan.next<0){
+      const wide=active==='sun'?.35:1;
+      scan.ty=Math.abs(scan.ty)>.14&&Math.random()<.45?0:(Math.random()*2-1)*.45*wide;
+      scan.tp=(.05+Math.random()*.12-.04)*wide;
+      scan.next=.8+Math.random()*2.6;
+    }
+  }else{scan.ty=0;scan.tp=0;scan.next=.6}
+  const W=17,n=Math.max(1,Math.ceil(dt*120)),h=dt/n;
+  for(let k=0;k<n;k++){
+    scan.vy+=(W*W*(scan.ty-scan.yaw)-2*W*scan.vy)*h;scan.yaw+=scan.vy*h;
+    scan.vp+=(W*W*(scan.tp-scan.pitch)-2*W*scan.vp)*h;scan.pitch+=scan.vp*h;
+  }
+  if(Math.abs(scan.yaw)+Math.abs(scan.pitch)<1e-4)return;
+  // Turn the neck joint by joint from Spine06 forward; the head takes the largest share.
+  accQ.identity();
+  oldA.copy(sp(6));newA.copy(oldA);
+  const neckShare=.55/6;
+  for(let i=5;i>=0;i--){
+    const b=bones['Spine0'+i];
+    stepQ.setFromAxisAngle(axisY,scan.yaw*neckShare).multiply(pitchQ.setFromAxisAngle(axisPitch,scan.pitch*neckShare));
+    accQ.premultiply(stepQ);
+    oldB.copy(b.position);
+    b.position.copy(newA).add(offV.copy(oldB).sub(oldA).applyQuaternion(accQ));
+    b.quaternion.premultiply(accQ);
+    oldA.copy(oldB);newA.copy(b.position);
+  }
+  stepQ.setFromAxisAngle(axisY,scan.yaw*.45).multiply(pitchQ.setFromAxisAngle(axisPitch,scan.pitch*.45));
+  accQ.premultiply(stepQ);
+  const skull0=oldA;
+  for(const b of [bones.Jaw,bones.Skull]){
+    offV.copy(b.position).sub(skull0).applyQuaternion(accQ);
+    b.position.copy(newA).add(offV);b.quaternion.premultiply(accQ);
+  }
+}
+// The held bite shows the Higgsfield coiled model (the same animal as the photos and the
+// shop item). The rig curls first, then the view fades across to the coiled model.
+const COIL={file:'coil.glb?v=4753897cde',yaw:1.7140,scale:0.9202,pos:[0.5000,0.8112,0.2890],lo:[-0.364, 0.0, -0.297],hi:[1.351, 1.615, 0.935]};
+let coilObj=null,coilLoading=null,coilShown=false;const rigMeshes=[];
+function loadCoilModel(){
+  if(coilLoading)return coilLoading;
+  coilLoading=(async()=>{
+    const r=await fetch(COIL.file,{signal:off.signal});if(!r.ok)throw Error('HTTP '+r.status);
+    const buf=await r.arrayBuffer();if(dead)return;
+    const ld=new T3.GLTFLoader();ld.register(pictures);
+    const g=await new Promise((ok,no)=>ld.parse(buf,'',ok,no));if(dead)return;
+    const o=g.scene;
+    o.traverse(m=>{if(!m.isMesh)return;m.castShadow=m.receiveShadow=true;m.frustumCulled=false;if(m.material.map)m.material.map.anisotropy=Math.min(4,gl.capabilities.getMaxAnisotropy());m.material.shadowSide=2});
+    o.rotation.y=COIL.yaw;o.scale.setScalar(COIL.scale);o.position.fromArray(COIL.pos);o.visible=false;
+    modelRoot.add(o);
+    await Promise.race([gl.compileAsync(o,cam,scene),new Promise(r=>setTimeout(r,6000))]);if(dead)return;
+    coilObj=o;
+  })().catch(e=>{if(!dead)console.error(e);coilLoading=null});
+  return coilLoading;
+}
+function showCoil(on){
+  if(!coilObj||coilShown===on)return;
+  coilShown=on;
+  cut(()=>{if(dead)return;coilObj.visible=on;for(const m of rigMeshes)m.visible=!on;gripAspect=0;snap=true});
+}
+
 function buttons(){
   for(const b of document.querySelectorAll('[data-ouro]'))b.setAttribute('aria-pressed',b.dataset.ouro===mode);
   for(const b of document.querySelectorAll('[data-ov]'))b.setAttribute('aria-pressed',b.dataset.ov===focus);
@@ -8630,10 +8725,11 @@ function latched(){
   return active==='bite'&&mode==='bite'&&roll>=biteSeconds();
 }
 function pose(dt){
+  if(coilObj){const want=latched();if(want!==coilShown)showCoil(want)}
   // Do not advance the gait, breathing, skeleton or root after the grip.
   if(latched()&&dt>0)return;
   if(active==='bite'){
-    roll=clamp(roll+(mode==='bite'?dt:-dt*1.26),0,biteSeconds());
+    roll=clamp(roll+(mode==='bite'?dt*1.3:-dt*1.26),0,biteSeconds());
     if(mode!=='bite'&&roll===0)playClip(mode);
   }
   moveController(dt);
@@ -8664,6 +8760,7 @@ function pose(dt){
     }
     retarget();
   }
+  alive(dt);
   if(blend>0){
     blend=Math.max(0,blend-dt);
     let i=0;const a=ease(blend/blendSpan);
@@ -8720,6 +8817,7 @@ function track(dt){
   for(let i=0;i<=55;i+=2)add(sp(i),i<25?.46:i<36?.30:i<47?.23:.15);
   const head=B().clone().add(V(.45,.06,0).applyQuaternion(bones.Skull.quaternion));
   add(head,.45);add(B().clone().add(V(.85,0,0).applyQuaternion(bones.Skull.quaternion)),.16);
+  if(coilShown)for(let c=0;c<8;c++)add(V(COIL[c&1?'hi':'lo'][0],COIL[c&2?'hi':'lo'][1],COIL[c&4?'hi':'lo'][2]),.12);
   for(const k of ['FrontL','FrontR','HindL','HindR']){
     add(bones[k+'Paw'].position,.21);add(bones[k+'Shin'].position,.135)
   }
@@ -8812,7 +8910,7 @@ async function initOuro(){
   modelRoot.traverse(b=>{
     if(b.isBone)bones[b.name]=b;
     if(!b.isMesh)return;
-    b.frustumCulled=false;b.castShadow=true;b.receiveShadow=true;
+    b.frustumCulled=false;b.castShadow=true;b.receiveShadow=true;rigMeshes.push(b);
     if(b.material.map)b.material.map.anisotropy=Math.min(4,gl.capabilities.getMaxAnisotropy());
     b.material.shadowSide=2;
   });
@@ -8842,6 +8940,7 @@ async function initOuro(){
   fit();pose(0);track(0);
   await warm(modelRoot);if(dead)return;
   loadedOK=true;buttons();$('#load').hidden=true;
+  setTimeout(()=>{if(!dead)loadCoilModel()},1200);
   say(matchMedia('(pointer: fine)').matches?'按住拖曳轉動，滾輪放大':'單指轉動，雙指放大',3000);
 
   gl.setAnimationLoop(draw);
