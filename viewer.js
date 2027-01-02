@@ -8147,8 +8147,8 @@ return stop;
 }
 /* 選單：網址 # 後面是 python 就放球蟒，是 dragon 就放鬆獅蜥，是 tank 就是造景缸，是 planet 就是小星球，是 goods 就是商品區（logo 也是，直接打開 LOGO 那一格），沒有就看選單。換一隻時先把上一隻收乾淨。
    要加新的物種：寫一個像 dragon.js 的檔、在 build.py 加一段、在 index.src.html 加一張卡片和一排按鈕、在這裡加一行。 */
-function ouroborus(){
-const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), WHAT={file:'armadillo.glb?v=9f2926393e',bytes:14009912};
+function ouroborus(product=false){
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), WHAT=product?{file:'coil.glb?v=4753897cde',bytes:23845616,back:'#dfe5e8'}:{file:'armadillo.glb?v=611ea00659',bytes:15252572};
 /* 共用的舞台：畫面、燈光、絨布地板、鏡頭移動、提示、載入模型、存檔、離開時收乾淨。build.py 會各放一份到球蟒、鬆獅蜥和商品區的程式裡。
    要先有：T3（three.js r170）、clamp、WHAT（{ file: 模型檔名, bytes: 大小, back: 背景色（可以沒有） }） */
 const $ = q => document.querySelector(q), canvas = $('#c'), lessMotion = matchMedia('(prefers-reduced-motion:reduce)').matches, off = new AbortController, on = (who, what, f, o) => who.addEventListener(what, f, { ...o, signal: off.signal });      // on：離開這一頁時會自動拿掉
@@ -8247,14 +8247,349 @@ function clean() {
   scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture) { m[k].source?.data?.close?.(); m[k].dispose(); } m.dispose(); } }); scene.environment?.dispose(); sun.shadow.map?.dispose(); gl.dispose(); gl.forceContextLoss();
 }
 
+// The shop displays the original unrigged model. It has its own route,
+// materials, camera and controls; do not apply the live animal's motions.
+function rolledProduct(){
+  const V=(...xyz)=>new T3.Vector3(...xyz);
+  const target=V(),from=V(),to=V(),rotAxis=V(0,1,0);
+  let spin=false,last=0,view='front',aspect=0,blend=1,ready=false,manual=false;
+  const views={front:[0,.1],side:[Math.PI/2,.16],back:[Math.PI,.15],above:[.01,1.503]};
+  floor.material.map?.dispose();
+  floor.material.map=null;
+  floor.material.color.set('#e2e7ea');
+  floor.material.roughness=1;
+  floor.material.envMapIntensity=.85;
+  scene.environmentIntensity=.53;
+  sun.target.position.set(0,.85,0);
+  sun.position.set(-2.45,7.5,2.85);
+  sun.intensity=2;rim.intensity=1.32;
+  floor.material.onBeforeCompile=s=>{
+    s.fragmentShader=s.fragmentShader.replace('#include <shadowmap_pars_fragment>',SHADE);
+  };
+  sun.shadow.normalBias=.006;
+  sun.shadow.bias=-.00015;
+  Object.assign(sun.shadow.camera,{left:-2,right:2,top:2,bottom:-2});
+  sun.shadow.camera.updateProjectionMatrix();
+  function reflect(){
+    $('#spin').setAttribute('aria-pressed',spin);
+    for(const b of document.querySelectorAll('[data-coil]'))b.setAttribute('aria-pressed',b.dataset.coil===view);
+  }
+  function face(key,immediate=false){
+    view=key;spin=false;manual=false;reflect();
+    aspect=cam.aspect;
+    const [yaw,pitch]=views[key];
+    const size=1.34/Math.tan(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
+    to.set(Math.cos(pitch)*Math.sin(yaw),Math.sin(pitch),Math.cos(pitch)*Math.cos(yaw)).multiplyScalar(size);
+    from.copy(cam.position).sub(orbit.target);
+    blend=immediate||lessMotion?1:0;
+    orbit.target.copy(target);
+    if(blend===1){cam.position.copy(target).add(to);orbit.update()}
+  }
+  function draw(ms){
+    if(dead||!ready)return;
+    const dt=last?Math.min(.075,(ms-last)/1000):0;last=ms;
+    pace(dt*1000);
+    if(aspect!==cam.aspect){
+      if(view&&!manual)face(view,true);
+      else {
+        cam.position.sub(orbit.target).multiplyScalar(Math.min(1,aspect)/Math.min(1,cam.aspect)).add(orbit.target);
+        aspect=cam.aspect;
+      }
+    }
+    if(blend<1){
+      blend=Math.min(1,blend+dt/.62);
+      const k=blend*blend*(3-2*blend);
+      const az=Math.atan2(from.x,from.z),end=Math.atan2(to.x,to.z),diff=end-az;
+      const a=az+Math.atan2(Math.sin(diff),Math.cos(diff))*k;
+      const p=Math.atan2(from.y,Math.hypot(from.x,from.z))*(1-k)+k*Math.atan2(to.y,Math.hypot(to.x,to.z));
+      cam.position.set(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p))
+        .multiplyScalar(from.length()*(1-k)+to.length()*k).add(target);
+    }else if(spin)cam.position.sub(orbit.target).applyAxisAngle(rotAxis,dt*.35).add(orbit.target);
+    orbit.update();floor.visible=cam.position.y>.02;gl.render(scene,cam);
+  }
+  orbit.addEventListener('start',()=>{spin=false;manual=true;view='';blend=1;reflect()});
+  on(document,'click',e=>{
+    const b=e.target.closest('button');if(!ready||!b)return;
+    if(b.dataset.coil)face(b.dataset.coil);
+    if(b.id==='spin'){spin=!spin;view='';blend=1;reflect()}
+  });
+  async function loadCoil(){
+    const g=await model();
+    if(dead)return;
+    const object=g.scene;
+    object.rotateY(1.38);
+    scene.add(object);object.updateMatrixWorld(true);
+    const lo=V(Infinity,Infinity,Infinity),hi=V(-Infinity,-Infinity,-Infinity),v=V();
+    object.traverse(m=>{
+      if(!m.isMesh)return;
+      const pos=m.geometry.attributes.position;
+      for(let i=0;i<pos.count;i++){
+        v.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld);lo.min(v);hi.max(v);
+      }
+      m.castShadow=true;m.receiveShadow=true;
+      for(const mat of [m.material].flat())if(mat.map)mat.map.anisotropy=Math.min(6,gl.capabilities.getMaxAnisotropy());
+    });
+    const extent=hi.clone().sub(lo),scale=2/Math.max(...extent.toArray());
+    object.scale.multiplyScalar(scale);
+    object.position.set(-(hi.x+lo.x)*.5,-lo.y,-(hi.z+lo.z)*.5).multiplyScalar(scale);
+    target.y=extent.y*scale*.51;
+    fit();face('front',true);
+    await warm(object);
+    if(dead)return;
+    ready=true;
+    $('#load').hidden=true;$('#spin').hidden=false;reflect();
+    gl.setAnimationLoop(draw);
+  }
+  loadCoil().catch(e=>{if(!dead){$('#msg').textContent='模型載入失敗，請重新整理再試一次。';console.error(e)}});
+  return stop;
+}
+if(product)return rolledProduct();
+
+const gait=(()=>{
+/* 鬆獅蜥的動作：只算每根骨頭在哪、朝哪，不碰畫面，網頁和 Node 都能用。
+   座標：腳底 y=0、頭朝 +z、左邊是 +x，和模型一樣大（全長 6.1）。角度用弧度，低頭是正、往左轉是正。
+   每一刻：站哪裡、腳踩哪裡 → 身體 → 脖子和頭 → 尾巴拖在後面 → 四隻腳用踩的位置反推膝蓋和手肘。
+   地面不平的時候（小星球）：給 floor(x, z)，回傳那裡的地面多高，腳、腳趾、尾巴會踩在上面。沒給就是平的。
+   旁邊有石頭的時候：給 hull()（身體碰到就讓開，在 roam 裡叫）、wall(x, z, 第幾節)（尾巴碰到，回傳要讓開多少）。 */
+const TAU = Math.PI * 2, DEG = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t, soft = x => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), hold = (x, a, b) => x < a ? a : x > b ? b : x;
+/* 向量、3×3 矩陣（一列一列排） */
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], plus = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => Math.hypot(a[0], a[1], a[2]), norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mul = (a, b) => { const o = new Array(9); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[r * 3 + c] = a[r * 3] * b[c] + a[r * 3 + 1] * b[c + 3] + a[r * 3 + 2] * b[c + 6]; return o; }, app = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]], flip = m => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+const around = (u, a) => { const c = Math.cos(a), s = Math.sin(a), t = 1 - c, [x, y, z] = u; return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c]; }, yaw = a => around([0, 1, 0], a), EYE = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const turnTo = (a, b) => { const u = norm(a), v = norm(b), c = cross(u, v), s = len(c), d = dot(u, v); return s < 1e-9 ? EYE : around([c[0] / s, c[1] / s, c[2] / s], Math.atan2(s, d)); };      // 把 a 的方向轉成 b，不多扭
+const frame3 = (a, n) => { const x = norm(a), z = norm(plus(n, x, -dot(n, x))), y = cross(z, x); return [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]]; };
+const blendRot = (a, b, t) => { if (t <= 0) return a; if (t >= 1) return b; const d = mul(b, flip(a)), c = hold((d[0] + d[4] + d[8] - 1) / 2, -1, 1), w = Math.acos(c); if (w < 1e-6) return b; const u = norm([d[7] - d[5], d[2] - d[6], d[3] - d[1]]); return mul(around(u, w * t), a); };
+
+const KF = 1.2, KH = .8, KB = .5, WBACK = 40, WDOWN = 52;      // 手肘、膝蓋往外張多少：前腳往後伸、後腳往前收、點頭壓低的時候，才不會插進肚子；揮手時手腕最多往後折 40 度、往下折 52 度
+const GAIT = { speed: 1.68, beat: .78, down: .60, off: { hL: 0, fL: .42, hR: .5, fR: .92 }, hip: 18 * DEG, shoulder: 13 * DEG };      // 爬行：一步 .78 秒、走 10 公分，每隻腳六成的時間踩在地上，對角的腳差不多一起走；骨盆左右轉 18 度、肩膀反方向轉 13 度
+const MODES = ['stand', 'walk', 'bob', 'wave', 'puff', 'bask'];
+/* 點頭：照真的影片一格一格量的。1＝前腳撐直、頭仰起來，-1＝壓到下巴快碰地。每下只要 .16 秒，上下都會停一下，一次比一次小 */
+const BOB = [[0, 0], [.35, .45], [.62, .45], [.74, .65], [.92, -1], [1.28, -1], [1.45, 1], [1.95, .86], [2.11, -.95], [2.27, -.95], [2.43, .80], [2.75, .72], [2.91, -.80], [3.06, -.80], [3.22, .62], [3.51, .56], [3.67, -.55], [3.79, -.55], [3.95, .50], [4.2, .46], [4.36, -.32], [4.48, -.32], [4.64, .42], [4.9, .40], [5.05, -.10], [5.17, -.10], [5.33, .36], [5.62, .34], [5.76, .08], [5.86, .08], [6.02, .32], [7.4, .28], [8.2, 0], [9, 0]];
+/* 揮手：手掌相對肩膀的位置 [秒, 往外, 往上, 往前, 手掌角度（負＝手指朝上、掌心朝前）]。先往後抬、舉到臉旁邊停一下、再往外往前慢慢放下 */
+const WAVE = [[0, .39, -.67, .26, 0], [.3, .42, -.47, .10, 38], [.58, .47, -.15, .05, 28], [.88, .51, .16, .18, -36], [1.18, .53, .42, .27, -80], [2.0, .59, .46, .30, -84], [2.6, .68, .22, .40, -52], [3.1, .67, -.10, .45, -14], [3.6, .56, -.43, .41, 2], [4.0, .39, -.67, .26, 0]], WAVES = 4.9;
+const PERK = [0, 0, .01, .03, .07, .13, .21, .31, .42, .54];      // 走路時尾巴後半段翹起來多高
+const steps = (K, t) => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const a = K[i], b = K[i + 1]; return lerp(a[1], b[1], soft((t - a[0]) / (b[0] - a[0]))); };      // 停、走、停、走
+const curve = (K, t) => { let i = 0; const n = K.length - 1; while (i < n - 1 && t > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], h = b[0] - a[0], u = hold((t - a[0]) / h, 0, 1), m = (j, c) => j <= 0 || j >= n ? 0 : (K[j + 1][c] - K[j - 1][c]) / (K[j + 1][0] - K[j - 1][0]); return a.slice(1).map((_, k) => { const c = k + 1, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * a[c] + (u3 - 2 * u2 + u) * h * m(i, c) + (3 * u2 - 2 * u3) * b[c] + (u3 - u2) * h * m(i + 1, c); }); };      // 一路滑過每一點
+class Dragon {
+  constructor(rig, seed = 1) {
+    this.J = rig.bones.map(b => b[2]); this.par = rig.bones.map(b => b[1]); this.names = rig.bones.map(b => b[0]); const id = this.id = Object.fromEntries(this.names.map((k, i) => [k, i])), J = this.J;
+    this.A = J.map(() => EYE); this.T = J.map(p => p.slice()); this.n = seed; this.t = 0; this.floor = null; this.mode = 'stand'; this.gain = Object.fromEntries(MODES.map(k => [k, 0])); this.at = Object.fromEntries(MODES.map(k => [k, 0]));
+    this.mid0 = [(J[id.pelvis][0] + J[id.chest][0]) / 2, (J[id.pelvis][2] + J[id.chest][2]) / 2]; this.x = this.mid0[0]; this.z = this.mid0[1]; this.head = 0; this.speed = this.pace = 0; this.spin = 0; this.phase = 0; this.goal = null; this.s = {}; this.puff = this.black = this.flat = this.lid = this.ring = 0;
+    this.feet = ['hL', 'fL', 'hR', 'fR'].map(k => {
+      const front = k[0] === 'f', s = k[1], up = id[(front ? 'arm' : 'leg') + s], lo = id[(front ? 'fore' : 'shin') + s], end = id[(front ? 'hand' : 'foot') + s], root = rig.root[k], tip = rig.tip[k], pick = front ? [1, 2, 3] : [0, 1, 2, 3], ball = [0, 1, 2].map(c => pick.reduce((q, i) => q + root[i][c], 0) / pick.length); ball[1] = .075;
+      const far = norm([(tip[2][0] + tip[3][0]) / 2 - J[end][0], 0, (tip[2][2] + tip[3][2]) / 2 - J[end][2]]), H0 = J[up], K0 = J[lo], A0 = J[end], a0 = sub(K0, H0), b0 = sub(A0, K0), line = sub(A0, H0), u = norm(line);
+      return { k, front, side: s === 'L' ? 1 : -1, up, lo, end, par: id[front ? 'chest' : 'pelvis'], ball, axis: cross([0, 1, 0], far), a0, b0, la: len(a0), lb: len(b0), line, pole: norm(plus(a0, u, -dot(a0, u))), n0: cross(a0, b0), F0a: flip(frame3(a0, cross(a0, b0))), F0b: flip(frame3(b0, cross(a0, b0))),
+        toes: root.map((r, i) => { const t = tip[i], d = norm([t[0] - r[0], 0, t[2] - r[2]]); return { a: id[`${k}${i + 1}a`], b: id[`${k}${i + 1}b`], root: r, d: sub(t, r), len: len(sub(t, r)), tip: t[1], least: Math.asin((t[1] - r[1]) / len(sub(t, r))) - .5, axis: cross([0, 1, 0], d) }; }), off: GAIT.off[k], x: ball[0], z: ball[2], yaw: 0, go: -1, from: null, to: null, tilt: 0, lift: 0 };
+    });
+    this.tail = Array.from({ length: 10 }, (_, i) => { const a = J[id['t' + (i + 1)]], b = i < 9 ? J[id['t' + (i + 2)]] : rig.tail, d = sub(b, a); return { id: id['t' + (i + 1)], d, l: len(d), flat: Math.hypot(d[0], d[2]), yaw0: Math.atan2(-d[0], -d[2]), y: b[1], x: b[0], z: b[2] }; });
+    this.next = { blink: 1.6, look: 1.2, walk: 0, sag: 9 }; this.sag = 0; this.gaze = [0, 0]; this.wink = -1; this.solve(0);
+  }
+  shift(x, z) { this.x -= x; this.z -= z; for (const f of this.feet) { f.x -= x; f.z -= z; for (const p of [f.from, f.to]) if (p) { p[0] -= x; p[1] -= z; } } for (const q of this.tail) { q.x -= x; q.z -= z; } for (const p of this.T) { p[0] -= x; p[2] -= z; } if (this.goal) this.goal = [this.goal[0] - x, this.goal[1] - z]; }      // 整隻的座標往回挪，牠在畫面上沒有動
+  rnd() { this.n = this.n * 16807 % 2147483647; return this.n / 2147483647; }
+  set(mode) { if (mode === this.mode) return; this.mode = mode; if (this.gain[mode] < .02) this.at[mode] = 0; if (mode === 'walk') { this.goal = null; this.rest = 0; this.next.walk = 6 + 3 * this.rnd(); } }
+  to(k, want, w, dt) { const s = this.s[k] ??= [want, 0], n = Math.max(1, Math.ceil(dt * 90)); for (let i = 0; i < n; i++) { s[1] += (w * w * (want - s[0]) - 2 * w * s[1]) * dt / n; s[0] += s[1] * dt / n; } return s[0]; }      // 慢慢靠過去：起步和停下都圓滑
+  ease(k, want, w, dt) { const g = this.gain; g[k] += (want - g[k]) * (1 - Math.exp(-w * dt)); if (Math.abs(want - g[k]) < 1e-4) g[k] = want; return g[k]; }
+  home(f, ahead = 0) {                                                                              // 這隻腳最舒服的位置（世界座標）；ahead 秒之後身體會在哪
+    const h = this.head + this.spin * ahead, m = this.head + this.spin * ahead / 2, X = this.x + Math.sin(m) * this.pace * ahead, Z = this.z + Math.cos(m) * this.pace * ahead, b = this.gain.bask, v = Math.min(1, this.speed / GAIT.speed), dx = f.ball[0] - this.mid0[0] + f.side * ((f.front ? .07 : .10) * b - .02 * v), dz = f.ball[2] - this.mid0[1] + (f.front ? .03 : -.24) * b + (f.front ? -.05 : -.02) * v, c = Math.cos(h), s = Math.sin(h);
+    return [X + dx * c + dz * s, Z - dx * s + dz * c, h + f.side * (f.front ? 0 : -.35) * b];
+  }
+  step(dt) {
+    this.t += dt; for (const k of MODES) this.at[k] += dt; const still = this.speed < .05 && this.feet.every(f => f.go < 0), G = this.gain, mode = this.mode;
+    this.roam(dt); this.ease('bask', mode === 'bask' ? 1 : 0, 1.6, dt); this.ease('puff', mode === 'puff' ? 1 : 0, 2.6, dt); this.ease('bob', mode === 'bob' && this.speed < .3 ? 1 : 0, 5, dt); if (mode === 'bob' && this.speed >= .3) this.at.bob = 0;
+    const w = this.gain.wave, on = mode === 'wave' && still && G.bask < .05; if (on && !w) { this.gain.wave = 1; this.at.wave = 0; this.arm = 1; this.fade = 1; } if (w && !on && this.up < .001) this.gain.wave = 0;
+    this.walk(dt); this.glance(dt); this.solve(dt);
+  }
+  roam(dt) {                                                                                       // 爬行：在幾個點之間慢慢逛，走一段停一下看看
+    const go = this.mode === 'walk'; if (go) { this.next.walk -= dt; if (this.next.walk < 0) { this.rest = 1.1 + .8 * this.rnd(); this.next.walk = this.rest + 6 + 4 * this.rnd(); } } this.rest = Math.max(0, (this.rest || 0) - dt);
+    const want = go && !this.rest && this.gain.bask < .25 && !this.gain.wave ? GAIT.speed : 0; this.speed = Math.max(0, this.to('speed', want, want ? 3.2 : 4.5, dt)); if (!want && this.speed < .012) this.speed = 0; this.pace += ((want ? lerp(this.speed, want, .5) : this.speed * .7) - this.pace) * (1 - Math.exp(-dt * 9));      // 腳要踩在哪，看接下來會走多快
+    if (go) { const far = this.goal && Math.hypot(this.goal[0] - this.x, this.goal[1] - this.z); if (!this.goal || far < 1.6) { const a = Math.atan2(this.x, this.z) + Math.PI * (.62 + .76 * this.rnd()), r = 3.2 + 1.8 * this.rnd(); this.goal = [Math.sin(a) * r, Math.cos(a) * r]; } }
+    const turn = go && this.goal ? hold(wrap(Math.atan2(this.goal[0] - this.x, this.goal[1] - this.z) - this.head) * .8, -.36, .36) : 0; this.spin = this.to('spin', turn, 2.2, dt) * Math.min(1, this.speed / GAIT.speed * 1.4); this.head += this.spin * dt;
+    this.x += Math.sin(this.head) * this.speed * dt; this.z += Math.cos(this.head) * this.speed * dt;
+  }
+  walk(dt) {                                                                                       // 腳步：要走、或腳不在舒服的位置，才會抬腳
+    const v = this.speed / GAIT.speed, F = this.feet, off = F.map(f => { const h = this.home(f); return Math.hypot(h[0] - f.x, h[1] - f.z); }), busy = F.some(f => f.go >= 0), need = v > .03 || busy || off.some(o => o > .045) || this.gain.bask > .02 && this.gain.bask < .98 && this.mode !== 'wave';
+    const late = f => { const h = this.home(f); return (h[0] - f.x) * Math.sin(this.head) + (h[1] - f.z) * Math.cos(this.head); };      // 這隻腳落後身體多少
+    if (v < .02) this.going = false; else if (!this.going && !busy) { this.going = true; this.phase = late(F[0]) >= late(F[2]) ? .51 : .01; }      // 起步：比較落後的那隻後腳和對角的前腳先走
+    if (!need || this.up > .001) return; const beat = GAIT.beat * (1.35 - .35 * Math.min(1, v * 1.5)), air = beat * (1 - GAIT.down); this.phase = (this.phase + dt / beat) % 1;
+    F.forEach((f, i) => {
+      const p = (this.phase - f.off + 1) % 1, s = (p - GAIT.down) / (1 - GAIT.down);
+      if (f.go < 0 && f.reach > 1.0 && v > .04 && late(f) > 0 && (F[(i + 2) % 4].go < 0 || F[(i + 2) % 4].go > .75)) { f.done = true; f.go = 0; f.from = [f.x, f.z, f.yaw, f.roll]; f.big = 0; }      // 腿快拉直了就提早抬腳（減速、轉彎時）
+      if (f.go < 0) { const q = p / GAIT.down; f.tilt = s < 0 ? soft((q - .55) / .45) * Math.min(1, v * 1.3) : f.tilt; if (s >= 0 && s < .35 && !f.done) { f.done = true; if (this.going || off[i] > .03) { f.go = Math.max(0, s - dt / air); f.from = [f.x, f.z, f.yaw, f.roll]; f.big = 0; } } if (s < 0) f.done = false; if (s >= 0 && f.go < 0) f.tilt *= Math.exp(-dt * 8); }
+      if (f.go >= 0) {
+        f.go = Math.min(1, f.go + dt / air); const left = air * (1 - f.go), h = this.home(f, left + beat * GAIT.down * (f.front ? .46 : .5) * Math.min(1, v * 2)); if (f.go < .92 || !f.to) f.to = h; const e = f.go * f.go * (3 - 2 * f.go), d = Math.hypot(f.to[0] - f.from[0], f.to[1] - f.from[1]); f.big = Math.max(f.big, Math.min(1, d / .55));
+        f.x = lerp(f.from[0], f.to[0], e); f.z = lerp(f.from[1], f.to[1], e); f.yaw = f.from[2] + wrap(f.to[2] - f.from[2]) * e; const u = Math.pow(f.go, .85); f.lift = 16 * u * u * (1 - u) * (1 - u) * (f.front ? .20 : .16) * (.35 + .65 * f.big); if (f.go >= 1) { f.go = -1; f.to = null; f.lift = 0; f.tilt = 0; f.done = true; }
+      }
+    });
+  }
+  glance(dt) {                                                                                     // 眨眼、偶爾轉頭看：蜥蜴轉頭很快，轉完停住
+    const N = this.next, calm = this.mode; N.blink -= dt; if (N.blink < 0) { this.wink = 0; N.blink = 2.4 + 3.6 * this.rnd(); } if (this.wink >= 0) { this.wink += dt; if (this.wink > .34) this.wink = -1; }
+    N.sag -= dt; if (calm !== 'stand') { this.sag = 0; N.sag = 7 + 5 * this.rnd(); } else if (N.sag < 0) { this.sag = this.sag ? 0 : 1; N.sag = 7 + 6 * this.rnd(); }      // 站久了肚子會慢慢放低、過一陣子再撐起來
+    N.look -= dt; if (N.look < 0) { const wide = calm === 'stand' ? 1 : calm === 'walk' ? .45 : calm === 'bask' ? .35 : .25, back = Math.abs(this.gaze[0]) > .2 && this.rnd() < .5; this.gaze = back ? [0, 0] : [(this.rnd() * 2 - 1) * 36 * DEG * wide, (this.rnd() * 9 - 5) * DEG * wide]; N.look = 1.3 + 2.8 * this.rnd() * (calm === 'bask' ? 2 : 1); }
+  }
+  solve(dt) {                                                                                      // 骨頭
+    const { J, A, T, id, gain: G } = this, t = this.t, v = Math.min(1, this.speed / GAIT.speed), ph = this.phase, wave = (o, k = 1) => Math.cos(TAU * k * (ph - o)), S = (k, want, w) => this.to(k, want, w, dt), put = (i, R, at) => { A[i] = R; T[i] = at; }, from = i => plus(T[this.par[i]], app(A[this.par[i]], sub(J[i], J[this.par[i]])));
+    const bob = this.at.bob > 0 ? steps(BOB, this.at.bob % BOB.at(-1)[0]) * G.bob : 0, high = Math.max(0, bob), deep = this.low = Math.max(0, -bob);
+    /* 揮手：抬起來、停一下、慢慢放下，歇一下換另一隻 */
+    let up = 0; if (G.wave) { const a = this.at.wave, c = a % WAVES, turn = Math.floor(a / WAVES); if (turn !== this.turnNo && c < .1) { this.turnNo = turn; this.arm = turn % 2 ? -1 : 1; if (this.mode !== 'wave') { this.gain.wave = 0; this.turnNo = null; } } this.ring = c - .12; if (this.gain.wave) up = soft(this.ring / .28) * (1 - soft((this.ring - 3.62) / .38)); this.fade = hold((this.fade ?? 1) + (this.mode === 'wave' ? dt / .5 : -dt / .6), 0, 1); up *= soft(this.fade); if (!this.fade) { this.gain.wave = 0; this.turnNo = null; up = 0; } } this.up = up; for (const f of this.feet) f.wave = f.front && f.side === (this.arm || 1) ? up : 0;
+    const puff = Math.max(G.puff, .5 * G.bob), bask = G.bask, breath = Math.sin(t * TAU / 3.3), sideUp = up * (1 - .6 * soft((this.ring - 2.4) / 1.2)) * (this.arm || 1);
+    this.puff = S('puff', puff * (1 + .05 * Math.sin(t * 2.1)), 4.2) + .012 * Math.sin(t * TAU / .85) * (1 - v); { const dark = this.mode === 'puff' || this.mode === 'bob'; this.black = S('black', dark ? 1 : 0, dark ? 1.6 : 1.0); } this.flat = S('flat', bask * .95 + puff * .25, 2.2) + (.07 + .03 * bask) * breath; this.lid = Math.max(S('lid', bask * (.42 + .35 * soft(Math.sin(t * .55) * 1.6 - .3)), 3), this.wink < 0 ? 0 : this.wink < .11 ? soft(this.wink / .11) : 1 - soft((this.wink - .15) / .19));
+    /* 身體：骨盆和胸口各抬多高、左右彎多少 */
+    const upP = S('upP', .155 * v - .045 * bask - .025 * this.sag + .03 * G.puff, 3.4) + .012 * v * wave(.13, 2) + 0.17 * deep, upC = S('upC', -.01 * v - .165 * bask - .09 * this.sag + .07 * G.puff + .02 * up, 3.4) + .012 * v * wave(.38, 2) + .10 * high - 0.23 * deep + .004 * breath, bend = this.speed > .01 ? hold(this.spin / Math.max(this.speed, .5), -.4, .4) : 0, curve = S('curve', bend * .95, 3), arch = S('arch', (-4 * v + 5 * bask - 5 * G.puff) * DEG, 3) - 5 * DEG * high + 2 * DEG * deep;
+    const hipYaw = -GAIT.hip * v * wave(.08) - curve * .5, chestYaw = GAIT.shoulder * v * wave(.08) + curve * .5, hipRoll = 3 * DEG * v * wave(.33), chestRoll = -2.5 * DEG * v * wave(.25) + S('lean', -3.5 * DEG * sideUp, 4), lift = -(upC - upP) / 1.4, chain = ['pelvis', 'sp1', 'sp2', 'sp3', 'chest'];
+    let P = J[id.pelvis].slice(); chain.forEach((k, i) => { const u = i / 4, R = mul(yaw(this.head + lerp(hipYaw, chestYaw, soft(u))), mul(around([1, 0, 0], lift + arch * (u - .5)), around([0, 0, 1], lerp(hipRoll, chestRoll, u)))), n = id[k]; if (i) P = from(n); put(n, R, P); });
+    { const c = Math.cos(this.head), s = Math.sin(this.head), sway = S('sway', -.05 * sideUp, 4), a = T[id.pelvis], b = T[id.chest], mx = this.x + sway * c - (a[0] + b[0]) / 2, mz = this.z - sway * s - (a[2] + b[2]) / 2, my = upP; for (const k of chain) { const q = T[id[k]]; T[id[k]] = [q[0] + mx, q[1] + my, q[2] + mz]; } }
+    /* 脖子和頭：眼睛盡量看著同一個方向，身體左右擺，頭不太跟著擺 */
+    const look = S('lookY', this.gaze[0] + bend * .5 + sideUp * .16, this.mode === 'bask' ? 5 : 9), nod = S('lookP', this.gaze[1] + (17 * v - 5 * bask - 7 * G.puff - 2 * up) * DEG, 6) + (36 * deep - 12 * high) * DEG, neck = S('neck', (4 * v + 1 * bask - 5 * G.puff) * DEG, 4) + (28 * deep - 9 * high) * DEG, tiltH = S('tiltH', -4 * DEG * sideUp + this.gaze[0] * .12, 5), chestPitch = lift + arch * .5, yawH = hold(look - chestYaw, -.75, .75) + chestYaw;
+    [['nk1', .3, .6], ['nk2', .62, 1], ['head', 1, 0]].forEach(([k, u, w]) => { const i = id[k]; put(i, mul(yaw(this.head + lerp(chestYaw, yawH, u)), mul(around([1, 0, 0], lerp(chestPitch, nod, u) + neck * w), around([0, 0, 1], lerp(chestRoll, tiltH, u)))), from(i)); });
+    this.drag(dt, v, bask); for (const f of this.feet) this.leg(f, f.front && f.side === (this.arm || 1) ? up : 0);
+  }
+  drag(dt, v, bask) {                                                                               // 尾巴：像一條繩子被拖著走，同時會慢慢回到順著身體的方向
+    const { T, A, id, tail } = this, R0 = A[id.pelvis], hip = Math.atan2(R0[2], R0[8]), base = plus(T[id.pelvis], app(R0, sub(this.J[id.t1], this.J[id.pelvis]))); let at = base, was = hip, rise = base[1] - this.J[id.t1][1] - (this.floor?.(base[0], base[2]) || 0); const straight = this.to('straight', .65 * v, 1.6, dt), perk = this.to('perk', v, 1.8, dt), stir = .05 * Math.sin(this.t * .7) + .035 * Math.sin(this.t * 1.13 + 1);
+    tail.forEach((q, i) => {
+      const y0 = i ? tail[i - 1].yaw0 : 0, kink = wrap(q.yaw0 - y0), want = was + kink * (1 - straight * soft(i / 3)) + stir * (.3 + .07 * i) * (1 - .6 * bask) * .35, fall = [.78, .55, .38, .26, .17, .11, .07, .04, .02, 0][i], g0 = this.floor?.(q.x, q.z) || 0, y = g0 + Math.max(q.d[1] + at[1] - g0 < 0 ? .03 : 0, this.rigY(i) + rise * fall + perk * PERK[i]), dy = y - at[1], flat = Math.sqrt(Math.max(1e-6, q.l * q.l - dy * dy));
+      const pull = Math.atan2(-(q.x - at[0]), -(q.z - at[2])), k = 1 - Math.exp(-dt * lerp(9, 3.2, i / 9)), a = dt ? pull + wrap(want - pull) * k : want; let g = was + hold(wrap(a - was), -.5, .5); q.x = at[0] - Math.sin(g) * flat; q.z = at[2] - Math.cos(g) * flat; q.y = y; const w = this.wall?.(q.x, q.z, i); if (w) { g = was + hold(wrap(Math.atan2(at[0] - q.x - w[0], at[2] - q.z - w[1]) - was), -.7, .7); q.x = at[0] - Math.sin(g) * flat; q.z = at[2] - Math.cos(g) * flat; }
+      const d0 = q.d, p0 = Math.atan2(d0[1], q.flat), p1 = Math.atan2(dy, flat), R = mul(yaw(g), mul(around([1, 0, 0], p1 - p0), yaw(-q.yaw0))); A[q.id] = R; T[q.id] = at; at = [q.x, q.y, q.z]; was = g;
+    });
+  }
+  rigY(i) { return i < 9 ? this.J[this.id['t' + (i + 2)]][1] : .19; }
+  leg(f, up) {
+    const { J, A, T } = this, Rp = A[f.par], H = plus(T[f.par], app(Rp, sub(J[f.up], J[f.par]))), Y = yaw(f.yaw), ax = app(Y, f.axis), F = this.floor, g0 = F ? F(f.x, f.z) : 0, tilt = F ? turnTo([0, 1, 0], [F(f.x - .12, f.z) - F(f.x + .12, f.z), .24, F(f.x, f.z - .12) - F(f.x, f.z + .12)]) : null, tread = r => { const M = mul(around(ax, r), Y); return tilt ? mul(tilt, M) : M; }, s = f.go, toeOff = f.front ? 26 * DEG : 40 * DEG;
+    let roll = s < 0 ? f.tilt * toeOff : lerp(f.from[3], 0, soft(s / .55)) + (f.front ? 10 : 8) * DEG * f.big * Math.sin(Math.PI * soft(s / .75)) - 13 * DEG * f.big * Math.sin(Math.PI * soft((s - .45) / .55)); const drop = s < 0 ? 0 : (f.front ? 16 : 13) * DEG * f.big * Math.sin(Math.PI * soft(s / .8));
+    let R = tread(roll), ball = [f.x, g0 + f.ball[1] + f.lift, f.z], curl = drop, free = s < 0 ? 0 : soft(s / .35);
+    if (up > 0) {                                                                                    // 舉起來揮：手掌照 WAVE 的路線走，手指張開
+      const [x, y, z, a] = curve(WAVE, hold(this.ring, 0, 4)), h = plus(H, app(Rp, [f.side * x, y, z])), open = soft(-a / 80), W = mul(Rp, mul(around([0, 1, 0], f.side * (.12 + .25 * open)), mul(around([1, 0, 0], a * DEG), around([0, 0, 1], -f.side * .20 * open))));
+      ball = [lerp(ball[0], h[0], up), lerp(ball[1], h[1], up), lerp(ball[2], h[2], up)]; R = blendRot(R, W, up); curl = up * lerp(24, 6, open) * DEG; free = soft(up * 3);
+    }
+    const top = (f.la + f.lb) * .992; let at, d, l; const set = () => { at = plus(ball, app(R, sub(J[f.end], f.ball))); d = sub(at, H); l = len(d); }, heel = r => { R = tread(roll = r); set(); };
+    set(); f.reach = l / top; if (l > top && s < .3 && !up) { let a = roll, b = 72 * DEG; heel(b); if (l < top) for (let i = 0; i < 14; i++) { const m = (a + b) / 2; heel(m); if (l > top) a = m; else b = m; } heel(b); } f.roll = roll;      // 腳快搆不到時踮起來，用腳趾撐著，腳不會被拖著滑
+    let foot = at; if (l > top) { d = [d[0] * top / l, d[1] * top / l, d[2] * top / l]; foot = plus(H, d); l = top; }
+    const u = norm(d), swing = turnTo(app(Rp, f.line), d), ahead = dot(u, app(Rp, [0, 0, 1])), wide = f.front ? KF * hold(-ahead, 0, 1) + KB * this.low : KH * hold(ahead, 0, 1), flat = p => norm(plus(p, u, -dot(p, u))), pole0 = flat(plus(norm(app(swing, app(Rp, f.pole))), app(Rp, [f.side, 0, 0]), wide)), aim = up > 0 ? app(Rp, [f.side * .72, -.55, -.42]) : null, pole = aim ? flat([0, 1, 2].map(c => lerp(pole0[c], aim[c], soft(up)))) : pole0, x = (f.la * f.la - f.lb * f.lb + l * l) / (2 * l), h = Math.sqrt(Math.max(1e-6, f.la * f.la - x * x)), K = plus(plus(H, u, x), pole, h), a = sub(K, H), b = sub(foot, K), n = cross(a, b);
+    A[f.up] = mul(frame3(a, n), f.F0a); T[f.up] = H; A[f.lo] = mul(frame3(b, n), f.F0b); T[f.lo] = K; if (up > 0) { const e = mul(flip(A[f.lo]), R), w = Math.acos(hold((e[0] + e[4] + e[8] - 1) / 2, -1, 1)), most = lerp(Math.PI, lerp(WBACK, WDOWN, soft((e[7] - e[5]) / (4 * Math.sin(w) + 1e-6) + .5)) * DEG, soft(up * 2)); if (w > most) R = blendRot(A[f.lo], R, most / w); } A[f.end] = R; T[f.end] = foot; f.over = len(sub(at, foot));
+    for (const q of f.toes) {                                                                        // 腳趾：踩著時平貼地板；抬起來時垂下去一點，但爪子尖不會低過地板
+      const r = plus(foot, app(R, sub(q.root, J[f.end]))), e = F && app(Y, q.d), tip = q.tip + (F ? F(r[0] + e[0], r[2] + e[2]) : 0), low = (M, only) => { const w = app(M, q.d), a = Math.asin(hold(w[1] / q.len, -1, 1)), b = Math.max(q.least, Math.asin(hold((tip - r[1]) / q.len, -.96, .96))); return only && a >= b ? M : mul(around(norm(cross(w, [0, 1, 0])), b - a), M); };
+      const Rt = free < 1 ? low(blendRot(low(Y), mul(R, around(q.axis, curl)), free), true) : low(mul(R, around(q.axis, curl)), true); A[q.a] = Rt; T[q.a] = r; T[q.b] = plus(r, app(Rt, sub(J[q.b], J[q.a]))); A[q.b] = Rt;
+    }
+  }
+}
+
+return new Dragon({"bones":[["pelvis",-1,[-0.01,0.5,0.3]],["sp1",0,[0.0,0.58,0.62]],["sp2",1,[0.0,0.67,0.98]],["sp3",2,[0.0,0.76,1.34]],["chest",3,[0.0,0.87,1.7]],["nk1",4,[0.0,1.1,2.0]],["nk2",5,[-0.005,1.22,2.12]],["head",6,[-0.01,1.34,2.24]],["t1",0,[-0.07,0.335,0.06]],["t2",8,[-0.152,0.262,-0.24]],["t3",9,[-0.165,0.218,-0.54]],["t4",10,[-0.15,0.184,-0.84]],["t5",11,[-0.103,0.16,-1.14]],["t6",12,[-0.013,0.138,-1.42]],["t7",13,[0.13,0.122,-1.7]],["t8",14,[0.325,0.11,-1.95]],["t9",15,[0.56,0.1,-2.2]],["t10",16,[0.79,0.103,-2.5]],["armL",4,[0.215,0.745,2.1]],["foreL",18,[0.598,0.425,1.985]],["handL",19,[0.64,0.155,2.205]],["fL1a",20,[0.515,0.11,2.24]],["fL1b",21,[0.4596,0.0975,2.2467]],["fL2a",20,[0.53,0.1,2.305]],["fL2b",23,[0.4804,0.0875,2.3357]],["fL3a",20,[0.583,0.1,2.385]],["fL3b",25,[0.5599,0.0766,2.4438]],["fL4a",20,[0.697,0.087,2.4]],["fL4b",27,[0.7218,0.0623,2.463]],["fL5a",20,[0.755,0.09,2.282]],["fL5b",29,[0.7999,0.0645,2.308]],["legL",0,[0.19,0.47,0.315]],["shinL",31,[0.585,0.425,0.565]],["footL",32,[0.665,0.15,0.35]],["hL1a",33,[0.735,0.1,0.515]],["hL1b",34,[0.7371,0.0963,0.5545]],["hL2a",33,[0.83,0.1,0.56]],["hL2b",36,[0.8384,0.0938,0.6104]],["hL3a",33,[0.9,0.1,0.555]],["hL3b",38,[0.9357,0.0741,0.6134]],["hL4a",33,[0.965,0.095,0.485]],["hL4b",40,[1.065,0.0657,0.5446]],["hL5a",33,[0.82,0.1,0.285]],["hL5b",42,[0.854,0.0682,0.2451]],["armR",4,[-0.195,0.745,2.1]],["foreR",44,[-0.565,0.425,1.985]],["handR",45,[-0.605,0.155,2.205]],["fR1a",46,[-0.485,0.11,2.245]],["fR1b",47,[-0.4308,0.0975,2.2509]],["fR2a",46,[-0.5,0.1,2.31]],["fR2b",49,[-0.4504,0.0905,2.3415]],["fR3a",46,[-0.555,0.1,2.38]],["fR3b",51,[-0.5327,0.0787,2.4413]],["fR4a",46,[-0.665,0.087,2.405]],["fR4b",53,[-0.6902,0.0611,2.4659]],["fR5a",46,[-0.725,0.09,2.28]],["fR5b",55,[-0.772,0.0695,2.3081]],["legR",0,[-0.2,0.47,0.325]],["shinR",57,[-0.59,0.42,0.585]],["footR",58,[-0.675,0.15,0.37]],["hR1a",59,[-0.725,0.11,0.5]],["hR1b",60,[-0.7321,0.1005,0.5496]],["hR2a",59,[-0.83,0.11,0.555]],["hR2b",62,[-0.8359,0.1009,0.6008]],["hR3a",59,[-0.898,0.095,0.555]],["hR3b",64,[-0.9291,0.0733,0.6155]],["hR4a",59,[-0.965,0.098,0.487]],["hR4b",66,[-1.0637,0.0654,0.5466]],["hR5a",59,[-0.82,0.1,0.303]],["hR5b",68,[-0.8553,0.0707,0.2568]]],"tail":[0.935,0.19,-3.03],"tip":{"fL":[[0.383,0.066,2.256],[0.412,0.056,2.378],[0.528,0.03,2.525],[0.756,0.014,2.55],[0.862,0.015,2.344]],"fR":[[-0.356,0.066,2.259],[-0.382,0.063,2.385],[-0.502,0.035,2.526],[-0.725,0.011,2.55],[-0.837,0.027,2.347]],"hL":[[0.74,0.077,0.609],[0.85,0.071,0.68],[0.985,0.024,0.694],[1.203,0.011,0.627],[0.901,0.01,0.19]],"hR":[[-0.742,0.073,0.618],[-0.844,0.074,0.664],[-0.972,0.029,0.699],[-1.2,0.006,0.629],[-0.904,0.016,0.193]]},"root":{"fL":[[0.515,0.11,2.24],[0.53,0.1,2.305],[0.583,0.1,2.385],[0.697,0.087,2.4],[0.755,0.09,2.282]],"fR":[[-0.485,0.11,2.245],[-0.5,0.1,2.31],[-0.555,0.1,2.38],[-0.665,0.087,2.405],[-0.725,0.09,2.28]],"hL":[[0.735,0.1,0.515],[0.83,0.1,0.56],[0.9,0.1,0.555],[0.965,0.095,0.485],[0.82,0.1,0.285]],"hR":[[-0.725,0.11,0.5],[-0.83,0.11,0.555],[-0.898,0.095,0.555],[-0.965,0.098,0.487],[-0.82,0.1,0.303]]}},Math.floor(Math.random()*99990)+1);})();
 // Shares the existing T3, stage, orbit controls, file loader and route cleanup.
 const V=(...a)=>new T3.Vector3(...a);
 let modelRoot, bones, tracks={}, mode='stand',active='stand',focus='all',hold=lessMotion;
 let spin=false,time=0,roll=0,blend=0,buffer,loadedOK=false,flyTime=0;
-let heading=0,forwardSpeed=0,last=0,snap=true,yaw=0,manual=false;
+let blendSpan=.32,braking=0;
+let heading=0,last=0,snap=true,yaw=0,manual=false;
 const biteSeconds=()=>tracks.bite.duration;
 const B=()=>bones.Skull.position,sp=i=>bones['Spine'+String(i).padStart(2,'0')].position;
 const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+// Bearded dragon +Z forward, armadillo +X forward. Both use a Y-up floor.
+// Translate foot contacts to the shorter limbs, keeping them fixed in world
+// space while weight shifts from one foot to the next.
+const strideScale=.8, pivot=V(.5,0,.12), axisY=V(0,1,0), axisZ=V(0,0,1);
+const rootAt=V(), pin=V(), reachV=V(), poleV=V(), bendV=V(), elbow=V();
+const sideV=V(),yV=V(),zV=V(),xV=V(),frameM=new T3.Matrix4(),soleQ=new T3.Quaternion();
+const heelQ=new T3.Quaternion(),deltaQ=new T3.Quaternion(),neckQ=new T3.Quaternion();
+const feet=gait.feet.map(f=>{
+  const front=f.front,side=-f.side;
+  const name=(front?'Front':'Hind')+f.k[1];
+  const homeX=(front?.657:-.692)+side*(front?.086:-.096);
+  return {f,name,front,side,upper:front?.405:.436,lower:front?.361:.387,
+    dx:homeX-strideScale*(f.ball[2]-gait.mid0[1]),
+    dz:side*(front?.684:.705)+ (front?.024:-.039)+strideScale*(f.ball[0]-gait.mid0[0])};
+});
+let stepMix=0,tailMix=0,glance=0,firstWalk=true,strollTime=0;
+function moveController(dt){
+  gait.set(active==='walk'&&mode==='walk'?'walk':active==='sun'?'bask':'stand');
+  if(active==='walk'&&firstWalk){
+    firstWalk=false;
+    // An open first stride before picking destinations around the habitat.
+    gait.goal=[1.22,5.56];
+  }
+  if(dt){
+    const n=Math.ceil(dt*60);
+    for(let i=0;i<n;i++)gait.step(dt/n);
+  }
+  heading=gait.head;
+  rootAt.set(gait.z-gait.mid0[1],0,-(gait.x-gait.mid0[0])).multiplyScalar(strideScale);
+  modelRoot.rotation.y=heading;
+  modelRoot.position.copy(rootAt).add(pivot).sub(xV.copy(pivot).applyAxisAngle(axisY,heading));
+  const v=clamp(gait.speed/1.68,0,1);
+  stepMix+=(v-stepMix)*(1-Math.exp(-dt*13));
+  tailMix+=(v-tailMix)*(1-Math.exp(-dt*4));
+  glance+=((active==='walk'?(gait.gaze[0]+gait.spin*.30):0)-glance)*(1-Math.exp(-dt*9));
+  strollTime+=dt;
+}
+function segment(b,a,end,n){
+  xV.copy(end).sub(a).normalize();
+  zV.crossVectors(xV,n).normalize();
+  yV.crossVectors(zV,xV);
+  b.position.copy(a);
+  b.quaternion.setFromRotationMatrix(frameM.makeBasis(xV,yV,zV));
+}
+function plant({f,name,front,side,upper,lower,dx,dz}){
+  const arm=bones[name+'Arm'],shin=bones[name+'Shin'],foot=bones[name+'Paw'];
+  const rest=arm.position,rib=bones[front?'Spine07':'Spine22'];
+  const alpha=f.yaw-heading;
+  // Offset in the foot's touchdown frame. Never rotate a planted foot
+  // with the torso, even if the animal changes direction mid-stride.
+  pin.set(f.z-gait.z,0,-(f.x-gait.x)).multiplyScalar(strideScale).applyAxisAngle(axisY,-heading);
+  pin.add(xV.set(dx,0,dz).applyAxisAngle(axisY,alpha)).add(pivot);
+  const lift=f.lift*strideScale;
+  const swing=Math.max(0,f.go),w=lift/.16;
+  pin.y=.069+lift;
+  pin.z+=side*.05*w;
+  soleQ.setFromAxisAngle(axisY,alpha-side*((front?.38:1.027)+.218*w));
+  const tilt=-.26*Math.sin(2*Math.PI*swing)*w;
+  soleQ.multiply(heelQ.setFromAxisAngle(axisZ,tilt));
+  // Limit reach on the outside of tight turns. The two link IK uses
+  // constant lengths even at toe-off and during the landing.
+  reachV.copy(pin).sub(rest);
+  let length=Math.max(.06,reachV.length());
+  reachV.normalize();
+  if(length>upper+lower-.009){
+    length=upper+lower-.009;
+    pin.copy(rest).addScaledVector(reachV,length);
+  }
+  poleV.set(front?-.86:.88,front?.134:.018,.79*side).applyQuaternion(rib.quaternion);
+  poleV.addScaledVector(reachV,-poleV.dot(reachV)).normalize();
+  bendV.crossVectors(reachV,poleV).multiplyScalar(front?-side:side);
+  const a=(upper*upper-lower*lower+length*length)/(2*length);
+  elbow.copy(rest).addScaledVector(reachV,a).addScaledVector(poleV,Math.sqrt(Math.max(0,upper*upper-a*a)));
+  segment(arm,rest,elbow,bendV);segment(shin,elbow,pin,bendV);
+  foot.position.copy(pin);foot.quaternion.copy(soleQ);
+}
+function retarget(){
+  for(const limb of feet)plant(limb);
+  // Glance into turns rather than swinging the head with the shoulder.
+  deltaQ.setFromAxisAngle(axisY,glance);
+  for(const b of [bones.Jaw,bones.Skull]){
+    b.position.sub(sp(0)).applyQuaternion(deltaQ).add(sp(0));b.quaternion.premultiply(deltaQ);
+  }
+  for(let i=1;i<7;i++){
+    const b=bones['Spine0'+i];
+    b.quaternion.premultiply(neckQ.setFromAxisAngle(axisY,glance*(7-i)/8));
+  }
+  // Borrow the simulated tail tangent, not the length or the raised tip
+  // of the bearded dragon. Keep each vertebra and the low tail profile.
+  const chain=gait.tail;
+  let lastPos=sideV.copy(sp(26));
+  for(let i=27;i<=55;i++){
+    const b=bones['Spine'+i];
+    const u=(i-27)*7.99/28;
+    const j=Math.floor(u),a=chain[j],c=chain[j+1],e=chain[j+2];
+    const weight=ease((i-26)/12)*tailMix*.88;
+    xV.copy(b.position).sub(lastPos);
+    lastPos.copy(b.position);
+    yV.set(c.z-a.z,0,-(c.x-a.x)).lerp(zV.set(e.z-c.z,0,-(e.x-c.x)),u-j).applyAxisAngle(axisY,-heading).normalize();
+    const dy=xV.y,flat=Math.hypot(xV.x,xV.z);
+    const before=Math.atan2(-xV.z,xV.x);
+    xV.y=0;xV.normalize().lerp(yV,weight).normalize().multiplyScalar(flat);
+    xV.y=dy;
+    b.position.copy(sp(i-1)).add(xV);
+    b.quaternion.premultiply(deltaQ.setFromAxisAngle(axisY,Math.atan2(-xV.z,xV.x)-before));
+  }
+}
+
 function buttons(){
   for(const b of document.querySelectorAll('[data-ouro]'))b.setAttribute('aria-pressed',b.dataset.ouro===mode);
   for(const b of document.querySelectorAll('[data-ov]'))b.setAttribute('aria-pressed',b.dataset.ov===focus);
@@ -8266,48 +8601,120 @@ function buttons(){
 function playClip(next){
   // Preserve the current pose when interrupting the gait.
   buffer=Object.values(bones).map(b=>[b.position.clone(),b.quaternion.clone(),b.scale.clone()]);
-  blend=.34;time=0;active=next;
+  blend=next==='sun'?.67:next==='bite'?.205:.32;
+  blendSpan=blend;time=0;active=next;
 }
 function action(next){
   if(!loadedOK)return;
   if(next==='bite'&&mode==='bite')next='stand';
   mode=next;hold=false;
-  if(active!=='bite'||roll<=0)playClip(next);
-  view('all');buttons()
+  if(next==='bite')spin=false;
+  if(active==='walk'){
+    // Slow the stride with the current contact anchors before folding.
+    if(next==='walk')braking=0;
+  }else if(active==='release'){
+    if(next==='bite')playClip('bite');
+  }else if(active==='bite'&&roll>0){
+    // A completed grip has a distinct return. Early interruptions unroll
+    // from the current joint positions, never from a completed ring.
+    if(next!=='bite'&&roll>=biteSeconds()-.001)playClip('release');
+  }else playClip(next);
+  if(focus!=='all')view('all');
+  else buttons()
 }
 function view(next){
   focus=next;manual=false;spin=false;yaw=0;flyTime=.55;
   buttons()
 }
+function latched(){
+  return active==='bite'&&mode==='bite'&&roll>=biteSeconds();
+}
 function pose(dt){
+  // Do not advance the gait, breathing, skeleton or root after the grip.
+  if(latched()&&dt>0)return;
   if(active==='bite'){
     roll=clamp(roll+(mode==='bite'?dt:-dt*1.26),0,biteSeconds());
     if(mode!=='bite'&&roll===0)playClip(mode);
   }
-  const clip=tracks[active];time=(time+dt)%clip.duration;
-  const t=active==='bite'?roll:time;
+  moveController(dt);
+  if(active==='walk'&&mode!=='walk'){
+    braking+=dt;
+    if((gait.speed<.28&&feet.every(o=>o.f.lift<.011))||braking>=.49){
+      playClip(mode);braking=0;
+    }
+  }
+  const clip=tracks[active];
+  if(active==='release'){
+    time=Math.min(clip.duration,time+dt);
+    // Open the jaw before sliding the tail back past the planted feet.
+    const z=time/clip.duration;
+    roll=biteSeconds()*(1-z);
+  }else time=(time+dt)%clip.duration;
+  const t=active==='bite'?roll:active==='walk'?gait.phase*clip.duration:time;
   for(const b of Object.values(bones)) b.scale.set(1,1,1);
   for(const {value,read} of clip.items)value.fromArray(read.evaluate(t));
+  if(active==='walk'){
+    const w=ease(stepMix);
+    if(w<.999){
+      for(const {value,read} of tracks.stand.items){
+        const sample=read.evaluate(strollTime%tracks.stand.duration);
+        if(value.isQuaternion)value.slerp(neckQ.fromArray(sample),1-w);
+        else value.lerp(xV.fromArray(sample),1-w);
+      }
+    }
+    retarget();
+  }
   if(blend>0){
     blend=Math.max(0,blend-dt);
-    let i=0;const a=ease(blend/.34);
+    let i=0;const a=ease(blend/blendSpan);
     for(const b of Object.values(bones)){
       const [p,r,s]=buffer[i++];
       b.position.lerp(p,a);b.quaternion.slerp(r,a);b.scale.lerp(s,a)
     }
   }
-  // Walk on a wide circular track. Heading and position persist across actions.
-  forwardSpeed+=((active==='walk'?(.74/.57/1.26):0)-forwardSpeed)*(1-Math.exp(-dt*10));
-  const radius=6.1;
-  heading+=dt*forwardSpeed/radius;
-  modelRoot.rotation.y=heading;
-  modelRoot.position.set(Math.sin(heading)*radius,0,radius*(Math.cos(heading)-1));
+  if(active==='release'&&time>=clip.duration)playClip(mode);
   modelRoot.updateMatrixWorld(true);
 }
 const center=V(),u=V(),side=V(),axes=V(),d=V(),prev=V(),offset=V(),p1=V();
-let havePrev=false;
+let havePrev=false,camHeading=0,gripAspect=0;
 const markers=[];
+// Faint area contact under the actual soles, tail and lateral scutes.
+const contactMat=new T3.ShaderMaterial({
+  transparent:true,depthWrite:false,
+  uniforms:{strength:{value:1}},
+  vertexShader:'varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'uniform float strength;varying vec2 v;void main(){float a=max(0.,1.-dot(v,v));gl_FragColor=vec4(0.017,0.012,0.008,a*a*strength);}'
+});
+const shadowDisk=new T3.PlaneGeometry(2,2);
+const patches=[];
+function contact(name,r,spread,weight){
+  const disk=new T3.Mesh(shadowDisk,contactMat.clone());
+  disk.rotation.x=-Math.PI*.5;
+  disk.renderOrder=-1;
+  scene.add(disk);patches.push({disk,name,r,spread,weight});
+}
+for(const end of ['FrontL','FrontR','HindL','HindR']) contact(end+'Paw',.07,.185,.43);
+for(let i=0;i<55;i+=3){
+  const rad=i<24?.31:i<34?.221:i<43?.16:.094;
+  contact('Spine'+String(i).padStart(2,'0'),rad,rad*1.7,.285);
+}
+function groundShadows(){
+  for(const {disk,name,r,spread,weight} of patches){
+    p1.copy(bones[name].position);modelRoot.localToWorld(p1);
+    const h=Math.max(0,p1.y-r);
+    disk.visible=floor.visible&&h<.54;
+    if(!disk.visible)continue;
+    disk.position.set(p1.x,.002,p1.z);disk.scale.setScalar(spread+.23*h);
+    disk.material.uniforms.strength.value=weight*(1-ease(h/.54))*Math.exp(-4.5*h);
+  }
+}
 function track(dt){
+  // A settled grip is also a still view. Drag, spin, zoom, close-ups
+  // and aspect changes remain available while the animal holds the tip.
+  const still=latched()&&!manual&&!spin&&!snap&&focus==='all'&&flyTime<=0;
+  if(still&&cam.aspect===gripAspect)return;
+  gripAspect=still?cam.aspect:0;
+
   markers.length=0;
   const add=(p,r)=>markers.push([p,r]);
   for(let i=0;i<=55;i+=2)add(sp(i),i<25?.46:i<36?.30:i<47?.23:.15);
@@ -8319,7 +8726,9 @@ function track(dt){
   const low=V(8,8,8),high=V(-8,-8,-8);
   for(const [p,r] of markers){low.min(p1.copy(p).addScalar(-r));high.max(p1.copy(p).addScalar(r))}
   center.addVectors(low,high).multiplyScalar(.5);center.y=Math.max(.31,center.y);center.x+=.16*(1-ease(roll/biteSeconds()*2));
-  const curled=ease((roll/biteSeconds()-.52)/.45);
+  const progress=roll/biteSeconds();
+  const curled=ease((progress-.03)/.66);
+
   const tall=ease((1.2-cam.aspect)/.8);
   let radius=0;
   switch(focus){
@@ -8327,12 +8736,15 @@ function track(dt){
     case 'armor':center.copy(sp(13));d.set(-.45,1,.6).lerp(V(-1,.42,.53),curled);radius=.91;break;
     case 'paw':center.copy(bones.FrontRPaw.position);d.set(.47,.45,1);radius=.50;break;
     case 'tail':center.copy(sp(42));d.set(-.18,.69,1);radius=1.06;break;
-    case 'mouth':center.copy(B()).add(V(.67,-.05,.1).applyQuaternion(bones.Skull.quaternion));d.set(.3,.09,1);radius=.51;break;
-    default:d.set(.53+1.04*tall,.56+.44*tall,1).lerp(V(.03,.16,1),curled);
+    case 'mouth':center.copy(B()).add(V(.67,-.05,.1).applyQuaternion(bones.Skull.quaternion));d.set(.36,.12,1).applyQuaternion(bones.Skull.quaternion);radius=.54;break;
+    default:d.set(.52+.87*tall,.366+.42*tall,1).lerp(V(.353,.59+.21*tall,1),curled);
   }
   d.normalize();
   if(spin)yaw+=dt*.36;
   d.applyAxisAngle(axes.set(0,1,0),yaw);
+  const viewingWalk=active==='walk'&&focus==='all';
+  camHeading+=(heading-camHeading)*(1-Math.exp(-dt*(viewingWalk?.49:3.2)));
+  d.applyAxisAngle(axisY,camHeading-heading);
   const ty=Math.tan(cam.fov*Math.PI/360),tx=ty*cam.aspect;
   side.set(d.z,0,-d.x).normalize();axes.crossVectors(d,side);
   let dist=radius/Math.min(ty,tx);
@@ -8341,19 +8753,43 @@ function track(dt){
       u.copy(p).sub(center);
       dist=Math.max(dist,u.dot(d)+Math.max((Math.abs(u.dot(side))+r+.058)/tx,(Math.abs(u.dot(axes))+r+.075)/ty));
     }
-    dist=Math.min(21,dist*(1.083+.123*Math.sin(Math.PI*roll/biteSeconds())));
+    dist=Math.min(21,dist*(1.097+.025*Math.sin(Math.PI*progress)));
+    if(active==='release'){
+      // Widen just before the tail straightens.
+      const lift=ease((time/tracks.release.duration-.13)/.45);
+      dist=Math.max(dist,(7.58+5.48*tall)*lift);
+    }
+    if(active==='walk'){
+      // Wide enough for the complete stride; avoid a zoom on every footstep.
+      dist=Math.max(dist,7.76+5.72*tall);
+      center.set(.065,.431,.045);
+    }
   }
   modelRoot.localToWorld(center);d.applyAxisAngle(axes.set(0,1,0),heading);
   if(manual){
     if(havePrev){offset.copy(center).sub(prev);orbit.target.add(offset);cam.position.add(offset)}
   }else{
-    const k=snap?1:1-Math.exp(-dt*(flyTime>0?8:10));
+    const k=snap?1:1-Math.exp(-dt*(flyTime>0?8:viewingWalk?5:6.5));
     cam.position.lerp(d.multiplyScalar(dist).add(center),k);orbit.target.lerp(center,k);snap=false;
+  }
+  if(!manual&&focus==='all'&&flyTime<=0){
+    // Protect the silhouette using the current camera after damping, not the
+    // ideal target. Pull back only as far as needed and leave user zoom alone.
+    d.copy(cam.position).sub(orbit.target);
+    const current=d.length();
+    d.normalize();side.set(d.z,0,-d.x).normalize();axes.crossVectors(d,side);
+    let needed=current;
+    for(const [p,r] of markers){
+      modelRoot.localToWorld(u.copy(p));u.sub(orbit.target);
+      needed=Math.max(needed,u.dot(d)+Math.max((Math.abs(u.dot(side))+r)/(.93*tx),(Math.abs(u.dot(axes))+r)/(.815*ty)));
+    }
+    if(needed>current)cam.position.addScaledVector(d,needed-current);
   }
   prev.copy(center);havePrev=true;flyTime-=dt;
   orbit.update();floor.visible=cam.position.y>.015;
   sun.target.position.copy(modelRoot.position);sun.target.position.y=.48;sun.position.copy(sun.target.position).add(SUN);
-  fill.intensity=floor.visible?1.09:2.8
+  fill.intensity=floor.visible?1.09:2.8;
+  groundShadows();
 }
 orbit.addEventListener('start',()=>{if(!loadedOK)return;manual=true;spin=false;buttons()});
 on(document,'click',e=>{
@@ -8365,7 +8801,7 @@ on(document,'click',e=>{
   if(b.id==='spin'){manual=false;spin=!spin;buttons()}
 });
 function draw(now){
-  const ms=last?now-last:0;last=now;const dt=Math.min(.15,ms/1000);
+  const ms=last?now-last:0;last=now;const dt=Math.min(.086,ms/1000);
   if(!loadedOK||dead)return;
   pace(ms);if(!hold)pose(dt);track(dt);gl.render(scene,cam);
 }
@@ -8387,10 +8823,21 @@ async function initOuro(){
       return {value:bones[id][key],read:tr.createInterpolant()}
     })};
   }
-  if(!tracks.bite||!tracks.walk)throw Error('Motion tracks missing');
+  if(!tracks.release||!tracks.bite||!tracks.walk)throw Error('Motion tracks missing');
+  SUN.set(-3.15,7.5,-1.3);
   sun.position.copy(SUN);sun.intensity=2.56;rim.intensity=1.45;
   scene.environmentIntensity=.41;
-  floor.material.color.set('#3c464a');
+  floor.material.color.set('#434949');
+  // Fine stone mottling is in world space, so a planted toe has a visible landmark.
+  floor.material.onBeforeCompile=s=>{
+    s.vertexShader='varying vec3 rockCoord;\n'+s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n rockCoord=(modelMatrix*vec4(transformed,1.)).xyz;');
+    s.fragmentShader='varying vec3 rockCoord;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      vec2 g=rockCoord.xz; float ripple=sin(g.x*3.+.67*sin(7.*g.y))*.05+sin(dot(g,vec2(8.5,17.)))*.016;
+      vec3 rock=texture2D(map, g*.097).rgb;
+      vec3 fleck=texture2D(map,g*.82).rgb;
+      diffuseColor.rgb*=clamp(.88+ripple+(rock.r-.5)*.41+(fleck.g-.5)*.28,.55,1.35);
+    `);
+  };
   floor.material.envMapIntensity=1.08;sun.shadow.normalBias=.004;sun.shadow.bias=-.00012;
   fit();pose(0);track(0);
   await warm(modelRoot);if(dead)return;
@@ -8400,15 +8847,15 @@ async function initOuro(){
   gl.setAnimationLoop(draw);
 }
 initOuro().catch(e=>{if(dead)return;$('#msg').textContent='模型載入失敗，請重新整理再試一次。';console.error(e)});
-return stop;
+return ()=>{contactMat.dispose();stop()};
 
 
 }
-const KIND = { python: [python, '藍眼白球蟒'], dragon: [dragon, '鬆獅蜥'], armadillo: [ouroborus, '犰狳蜥'], tank: [tank, '造景缸'], planet: [planet, '小星球'], goods: [goods, '商品區', '藍眼白球蟒造型躲避屋'] }, only = document.querySelector('#model')?.dataset.kind; let leave = null, at = null;      // only：單一檔案版，只有一隻、沒有選單
+const KIND = { python: [python, '藍眼白球蟒'], dragon: [dragon, '鬆獅蜥'], armadillo: [ouroborus, '犰狳蜥'], coil: [()=>ouroborus(true), '商品區', '犰狳蜥咬尾成球'], tank: [tank, '造景缸'], planet: [planet, '小星球'], goods: [goods, '商品區', '藍眼白球蟒造型躲避屋'] }, only = document.querySelector('#model')?.dataset.kind; let leave = null, at = null;      // only：單一檔案版，只有一隻、沒有選單
 function route() {
   const q = s => document.querySelector(s), h = only || location.hash.slice(1), k = h === 'logo' ? 'goods' : h, go = KIND[k] ? k : ''; if (go === at) return; leave?.(); leave = null; at = go;
   q('#menu').hidden = !!go; q('#stage').hidden = q('#load').hidden = !go; for (const p of document.querySelectorAll('.panel')) p.hidden = p.dataset.for !== go; for (const s of ['#mf', '#prop', '#coin', '#pp', '#spin', '#hint', '#lap', '#pad', '#pin']) q(s).hidden = true;
-  document.body.classList.toggle('shop', go === 'goods'); document.body.classList.toggle('sky', go === 'planet'); const [, name, item] = KIND[go] || []; document.title = !go ? '爬蟲 3D 模型' : item ? name : name + ' 3D'; if (!go) return;
+  document.body.classList.toggle('shop', go === 'goods' || go === 'coil'); document.body.classList.toggle('sky', go === 'planet'); const [, name, item] = KIND[go] || []; document.title = !go ? '爬蟲 3D 模型' : item ? name : name + ' 3D'; if (!go) return;
   q('#name').textContent = name; q('#c').setAttribute('aria-label', (item || name) + ' 3D 模型，可拖曳旋轉'); q('#mf').textContent = '存 3MF'; q('#msg').textContent = '載入模型'; q('#bar').style.width = '0'; only ? q('#back').removeAttribute('href') : q('#back').setAttribute('aria-label', name + '，回選單');
   try { leave = KIND[go][0](); } catch (e) { console.error(e); }
 }
