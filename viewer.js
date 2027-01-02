@@ -8148,7 +8148,7 @@ return stop;
 /* 選單：網址 # 後面是 python 就放球蟒，是 dragon 就放鬆獅蜥，是 tank 就是造景缸，是 planet 就是小星球，是 goods 就是商品區（logo 也是，直接打開 LOGO 那一格），沒有就看選單。換一隻時先把上一隻收乾淨。
    要加新的物種：寫一個像 dragon.js 的檔、在 build.py 加一段、在 index.src.html 加一張卡片和一排按鈕、在這裡加一行。 */
 function ouroborus(product=false){
-const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), WHAT=product?{file:'coil.glb?v=4753897cde',bytes:23845616,back:'#dfe5e8'}:{file:'armadillo.glb?v=436ccbedb9',bytes:10539124};
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), WHAT=product?{file:'coil.glb?v=4753897cde',bytes:23845616,back:'#dfe5e8'}:{file:'armadillo.glb?v=bad15c4f51',bytes:12597244};
 /* 共用的舞台：畫面、燈光、絨布地板、鏡頭移動、提示、載入模型、存檔、離開時收乾淨。build.py 會各放一份到球蟒、鬆獅蜥和商品區的程式裡。
    要先有：T3（three.js r170）、clamp、WHAT（{ file: 模型檔名, bytes: 大小, back: 背景色（可以沒有） }） */
 const $ = q => document.querySelector(q), canvas = $('#c'), lessMotion = matchMedia('(prefers-reduced-motion:reduce)').matches, off = new AbortController, on = (who, what, f, o) => who.addEventListener(what, f, { ...o, signal: off.signal });      // on：離開這一頁時會自動拿掉
