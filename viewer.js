@@ -8148,7 +8148,7 @@ return stop;
 /* 選單：網址 # 後面是 python 就放球蟒，是 dragon 就放鬆獅蜥，是 tank 就是造景缸，是 planet 就是小星球，是 goods 就是商品區（logo 也是，直接打開 LOGO 那一格），沒有就看選單。換一隻時先把上一隻收乾淨。
    要加新的物種：寫一個像 dragon.js 的檔、在 build.py 加一段、在 index.src.html 加一張卡片和一排按鈕、在這裡加一行。 */
 function ouroborus(product=false){
-const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), WHAT=product?{file:'coil.glb?v=4753897cde',bytes:23845616,back:'#dfe5e8'}:{file:'armadillo.glb?v=bad15c4f51',bytes:12597244};
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), WHAT=product?{file:'coil.glb?v=637e48d0b4',bytes:23845616,back:'#dfe5e8'}:{file:'armadillo.glb?v=079dd7cb37',bytes:13085792};
 /* 共用的舞台：畫面、燈光、絨布地板、鏡頭移動、提示、載入模型、存檔、離開時收乾淨。build.py 會各放一份到球蟒、鬆獅蜥和商品區的程式裡。
    要先有：T3（three.js r170）、clamp、WHAT（{ file: 模型檔名, bytes: 大小, back: 背景色（可以沒有） }） */
 const $ = q => document.querySelector(q), canvas = $('#c'), lessMotion = matchMedia('(prefers-reduced-motion:reduce)').matches, off = new AbortController, on = (who, what, f, o) => who.addEventListener(what, f, { ...o, signal: off.signal });      // on：離開這一頁時會自動拿掉
@@ -8649,26 +8649,13 @@ function retarget(){
 // breathe visibly along the flanks, and turn the head in quick small steps, then hold.
 const scan={yaw:0,pitch:0,vy:0,vp:0,ty:0,tp:0,next:1.4,t:0};
 const accQ=new T3.Quaternion(),stepQ=new T3.Quaternion(),pitchQ=new T3.Quaternion(),oldA=V(),oldB=V(),newA=V(),offV=V(),axisPitch=V(0,0,1);
-// Slide the tail along its curled path so the mouth closes on the same spot as the coiled
-// model (62% of the tail from its base); the last part of the tail runs on past the mouth.
-const tailP=[],tailQ=[];for(let i=0;i<56;i++){tailP.push(V());tailQ.push(new T3.Quaternion())}
-const tipV=V();
-function shiftBite(){
-  const w=ease(roll/biteSeconds());if(w<=0)return;
-  for(let i=26;i<=55;i++){const b=bones['Spine'+String(i).padStart(2,'0')];tailP[i].copy(b.position);tailQ[i].copy(b.quaternion)}
-  for(let k=27;k<=55;k++){
-    const u=k+3*w*ease((k-27)/17),b=bones['Spine'+String(k).padStart(2,'0')];
-    if(u<=55){const a=Math.min(Math.floor(u),54),t=u-a;b.position.lerpVectors(tailP[a],tailP[a+1],t);b.quaternion.slerpQuaternions(tailQ[a],tailQ[a+1],t)}
-    else{b.position.copy(tailP[55]).addScaledVector(tipV.subVectors(tailP[55],tailP[54]),u-55);b.quaternion.copy(tailQ[55])}
-  }
-}
 function alive(dt){
   scan.t+=dt;
   // Juvenile proportions, as in the reference photos: a larger head and eyes on the same body.
   const HEAD=1.2;
   bones.Jaw.position.sub(bones.Skull.position).multiplyScalar(HEAD).add(bones.Skull.position);
   bones.Skull.scale.multiplyScalar(HEAD);bones.Jaw.scale.multiplyScalar(HEAD);
-  const curled=active==='bite'||active==='release';
+  const curled=active==='bite';
   // Breathing: widen and lift the trunk a little, most at mid body.
   const br=.5+.5*Math.sin(scan.t*2*Math.PI/(active==='sun'?3.6:2.7));
   if(!curled)for(let i=7;i<=26;i++){
@@ -8713,10 +8700,36 @@ function alive(dt){
     b.position.copy(newA).add(offV);b.quaternion.premultiply(accQ);
   }
 }
-// The held bite shows the Higgsfield coiled model (the same animal as the photos and the
-// shop item). The rig curls first, then the view fades across to the coiled model.
-const COIL={file:'coil.glb?v=4753897cde',yaw:1.7140,scale:0.9202,pos:[0.5000,0.8112,0.2890],lo:[-0.364, 0.0, -0.297],hi:[1.351, 1.615, 0.935]};
-let coilObj=null,coilLoading=null,coilShown=false;const rigMeshes=[];
+// 咬住之後換成咬尾模型。動作檔最後一段的姿勢已經跟它對齊；交接時同一個鏡頭把兩隻各畫一次，
+// 疊在一起慢慢換過去。畫面不變暗，鏡頭也不跳。
+const COIL={file:'coil.glb?v=637e48d0b4',yaw:1.7140,scale:0.9202,pos:[0.5000,0.8112,0.2890],lo:[-0.364, 0.0, -0.297],hi:[1.351, 1.615, 0.935]};
+let coilObj=null,coilLoading=null,shot=null;const rigMeshes=[];
+let grip=0,settled=0;            // grip：0 是會動的，1 是咬尾模型，中間是交接
+const coilQ=new T3.Quaternion(),coilP=V();
+const homeP=V(0.3802, 1.30552, 0.24407),homeQ=new T3.Quaternion(0.01194, -0.089584, -0.131572, 0.987178);   // 咬尾模型立著時，頭在哪裡、朝哪邊
+const LAID={lo:[-0.357, 0.001, -0.169],hi:[1.288, 1.19, 1.517]};                 // 倒在地上時整個圈的範圍
+const veil=new T3.Scene(),film=new T3.ShaderMaterial({
+  transparent:true,depthTest:false,depthWrite:false,uniforms:{shot:{value:null},k:{value:0}},
+  vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader:'uniform sampler2D shot;uniform float k;varying vec2 v;void main(){gl_FragColor=vec4(texture2D(shot,v).rgb,k);}'
+});
+{const sheet=new T3.Mesh(new T3.PlaneGeometry(2,2),film);sheet.frustumCulled=false;veil.add(sheet)}
+function only(coil){for(const m of rigMeshes)m.visible=!coil;if(coilObj)coilObj.visible=coil}
+function exchange(to){
+  grip=to;only(to===1);if(!coilObj)return;
+  // 咬尾模型跟著頭一起動，交接時兩隻才不會錯開
+  deltaQ.copy(bones.Skull.quaternion).multiply(neckQ.copy(homeQ).invert());
+  coilObj.quaternion.copy(deltaQ).multiply(coilQ);
+  coilObj.position.copy(coilP).sub(homeP).applyQuaternion(deltaQ).add(bones.Skull.position);
+}
+function paint(){
+  if(!(grip>0&&grip<1)){gl.render(scene,cam);return}
+  const w=canvas.width,h=canvas.height;
+  if(!shot||shot.image.width!==w||shot.image.height!==h){shot?.dispose();shot=new T3.DataTexture(new Uint8Array(w*h*4),w,h);shot.needsUpdate=true;film.uniforms.shot.value=shot}
+  only(true);gl.render(scene,cam);gl.copyFramebufferToTexture(shot);
+  only(false);gl.render(scene,cam);
+  film.uniforms.k.value=ease(grip);gl.autoClear=false;gl.render(veil,cam);gl.autoClear=true;
+}
 function loadCoilModel(){
   if(coilLoading)return coilLoading;
   coilLoading=(async()=>{
@@ -8727,18 +8740,12 @@ function loadCoilModel(){
     const o=g.scene;
     o.traverse(m=>{if(!m.isMesh)return;m.castShadow=m.receiveShadow=true;m.frustumCulled=false;if(m.material.map)m.material.map.anisotropy=Math.min(4,gl.capabilities.getMaxAnisotropy());m.material.shadowSide=2});
     o.rotation.y=COIL.yaw;o.scale.setScalar(COIL.scale);o.position.fromArray(COIL.pos);o.visible=false;
-    modelRoot.add(o);
+    modelRoot.add(o);coilQ.copy(o.quaternion);coilP.copy(o.position);gl.compile(veil,cam);
     await Promise.race([gl.compileAsync(o,cam,scene),new Promise(r=>setTimeout(r,6000))]);if(dead)return;
     coilObj=o;
   })().catch(e=>{if(!dead)console.error(e);coilLoading=null});
   return coilLoading;
 }
-function showCoil(on){
-  if(!coilObj||coilShown===on)return;
-  coilShown=on;
-  cut(()=>{if(dead)return;coilObj.visible=on;for(const m of rigMeshes)m.visible=!on;gripAspect=0;snap=true});
-}
-
 function buttons(){
   for(const b of document.querySelectorAll('[data-ouro]'))b.setAttribute('aria-pressed',b.dataset.ouro===mode);
   for(const b of document.querySelectorAll('[data-ov]'))b.setAttribute('aria-pressed',b.dataset.ov===focus);
@@ -8750,7 +8757,7 @@ function buttons(){
 function playClip(next){
   // Preserve the current pose when interrupting the gait.
   buffer=Object.values(bones).map(b=>[b.position.clone(),b.quaternion.clone(),b.scale.clone()]);
-  blend=next==='sun'?.67:next==='bite'?.205:active==='sun'?.5:.32;
+  blend=next==='sun'?.67:next==='bite'?.28:active==='sun'?.5:.32;
   blendSpan=blend;time=0;from=active;active=next;
 }
 function action(next){
@@ -8761,12 +8768,8 @@ function action(next){
   if(active==='walk'){
     // Slow the stride with the current contact anchors before folding.
     if(next==='walk')braking=0;
-  }else if(active==='release'){
-    if(next==='bite')playClip('bite');
   }else if(active==='bite'&&roll>0){
-    // A completed grip has a distinct return. Early interruptions unroll
-    // from the current joint positions, never from a completed ring.
-    if(next!=='bite'&&roll>=biteSeconds()-.001)playClip('release');
+    // 咬到一半或已經咬住：從現在的姿勢照原路鬆開（或再咬回去），不切動作。
   }else playClip(next);
   if(focus!=='all')view('all');
   else buttons()
@@ -8778,28 +8781,25 @@ function view(next){
 function latched(){
   return active==='bite'&&mode==='bite'&&roll>=biteSeconds();
 }
+const undo=p=>1.05+.45*ease(p/.35)+.25*ease((p-.45)/.15)-.55*ease((p-.72)/.1);      // 鬆開的快慢：先鬆口，尾巴甩開，再慢慢站好
 function pose(dt){
-  if(coilObj){const want=latched();if(want!==coilShown)showCoil(want)}
+  const end=biteSeconds(),held=latched();
   // Do not advance the gait, breathing, skeleton or root after the grip.
-  if(latched()&&dt>0)return;
+  if(held&&dt>0&&(!coilObj||grip===1)){settled+=dt;return}
+  settled=0;
   if(active==='bite'){
-    roll=clamp(roll+(mode==='bite'?dt*1.3:-dt*1.26),0,biteSeconds());
+    roll=clamp(roll+(mode==='bite'?dt:-dt*undo(roll/end)),0,end);
     if(mode!=='bite'&&roll===0)playClip(mode);
   }
   moveController(dt);
   if(active==='walk'&&mode!=='walk'){
     braking+=dt;
-    if((gait.speed<.28&&feet.every(o=>o.f.lift<.011))||braking>=.49){
+    if(braking>=(mode==='bite'?.14:.49)||(gait.speed<.28&&feet.every(o=>o.f.lift<.011))){
       playClip(mode);braking=0;
     }
   }
   const clip=tracks[active];
-  if(active==='release'){
-    time=Math.min(clip.duration,time+dt);
-    // Open the jaw before sliding the tail back past the planted feet.
-    const z=time/clip.duration;
-    roll=biteSeconds()*(1-z);
-  }else time=(time+dt)%clip.duration;
+  time=(time+dt)%clip.duration;
   const t=active==='bite'?roll:active==='walk'?gait.phase*clip.duration:time;
   for(const b of Object.values(bones)) b.scale.set(1,1,1);
   for(const {value,read} of clip.items)value.fromArray(read.evaluate(t));
@@ -8825,7 +8825,8 @@ function pose(dt){
     }
     if(still(active)&&still(from))settle(1-blend/blendSpan);
   }
-  if(active==='release'&&time>=clip.duration)playClip(mode);
+  const to=coilObj&&active==='bite'?clamp((roll-end+.45)/.28,0,1):0;
+  if(grip||to)exchange(dt?grip+clamp(to-grip,-dt/.16,dt/.22):to);
   modelRoot.updateMatrixWorld(true);
 }
 const center=V(),u=V(),side=V(),axes=V(),d=V(),prev=V(),offset=V(),p1=V();
@@ -8861,37 +8862,80 @@ function groundShadows(){
     disk.material.uniforms.strength.value=weight*(1-ease(h/.54))*Math.exp(-4.5*h);
   }
 }
-function track(dt){
-  // A settled grip is also a still view. Drag, spin, zoom, close-ups
-  // and aspect changes remain available while the animal holds the tip.
-  const still=latched()&&!manual&&!spin&&!snap&&focus==='all'&&flyTime<=0;
-  if(still&&cam.aspect===gripAspect)return;
-  gripAspect=still?cam.aspect:0;
-
+// 整隻現在佔多大的範圍，中心在哪裡。快咬住時，範圍慢慢換成整個圈的大小
+function outline(progress){
   markers.length=0;
   const add=(p,r)=>markers.push([p,r]);
   for(let i=0;i<=55;i+=2)add(sp(i),i<25?.46:i<36?.30:i<47?.23:.15);
   const head=B().clone().add(V(.45,.06,0).applyQuaternion(bones.Skull.quaternion));
   add(head,.45);add(B().clone().add(V(.85,0,0).applyQuaternion(bones.Skull.quaternion)),.16);
-  if(coilShown)for(let c=0;c<8;c++)add(V(COIL[c&1?'hi':'lo'][0],COIL[c&2?'hi':'lo'][1],COIL[c&4?'hi':'lo'][2]),.12);
   for(const k of ['FrontL','FrontR','HindL','HindR']){
     add(bones[k+'Paw'].position,.21);add(bones[k+'Shin'].position,.135)
   }
   const low=V(8,8,8),high=V(-8,-8,-8);
   for(const [p,r] of markers){low.min(p1.copy(p).addScalar(-r));high.max(p1.copy(p).addScalar(r))}
-  center.addVectors(low,high).multiplyScalar(.5);center.y=Math.max(.31,center.y);center.x+=.16*(1-ease(roll/biteSeconds()*2));
-  const progress=roll/biteSeconds();
-  const curled=ease((progress-.03)/.66);
+  center.addVectors(low,high).multiplyScalar(.5);
+  const ring=ease((progress-.16)/.34);
+  if(ring>0){
+    center.lerp(p1.fromArray(LAID.lo).add(u.fromArray(LAID.hi)).multiplyScalar(.5),ring);
+    for(let c=0;c<8;c++)add(V(LAID[c&1?'hi':'lo'][0],LAID[c&2?'hi':'lo'][1],LAID[c&4?'hi':'lo'][2]).sub(center).multiplyScalar(.82*ring).add(center),.08*ring);
+  }
+  center.y=Math.max(.31,center.y);center.x+=.16*(1-ease(progress*2));
+}
+const angle=(d,curled)=>{const tall=ease((1.2-cam.aspect)/.8);return d.set(.52+.87*tall,.366+.42*tall,1).lerp(p1.set(.36+.1*tall,1.1+.1*tall,1),curled)};
+const climb=p=>ease((p-.02)/.46);                 // 咬的時候鏡頭慢慢升高，倒地以後從上面看得到臉
+function reach(list,c,d){          // 要離多遠才裝得下
+  const ty=Math.tan(cam.fov*Math.PI/360),tx=ty*cam.aspect;let need=0;
+  side.set(d.z,0,-d.x).normalize();axes.crossVectors(d,side);
+  for(const [p,r] of list){
+    u.copy(p).sub(c);const x=Math.abs(u.dot(side))+r,y=Math.abs(u.dot(axes))+r;
+    need=Math.max(need,u.dot(d)+Math.max(1.1*(x+.058)/tx,1.1*(y+.075)/ty,y/(.815*ty)));
+  }
+  return need;
+}
+// 咬尾的鏡頭先走一遍：每一步要離多遠、看哪裡，前後抹平。鏡頭跟著動作走，不會忽遠忽近
+const reel=[],STEPS=28;let reelAspect=0;
+function rehearse(){
+  for(let j=0;j<=STEPS;j++){
+    for(const {value,read} of tracks.bite.items)value.fromArray(read.evaluate(biteSeconds()*j/STEPS));
+    outline(j/STEPS);reel.push({list:markers.map(([p,r])=>[p.clone(),r]),mid:center.clone(),c:V(),dist:0});
+  }
+}
+function blur(get,wide){
+  return reel.map((_,j)=>{let sum=0,all=0;for(let k=-7;k<=7;k++){const w=Math.exp(-k*k/(2*wide*wide));sum+=w*get(reel[clamp(j+k,0,STEPS)]);all+=w}return sum/all});
+}
+function follow(progress){
+  if(reelAspect!==cam.aspect){
+    reelAspect=cam.aspect;
+    const [x,y,z]=['x','y','z'].map(k=>blur(o=>o.mid[k],1.6));
+    reel.forEach((o,j)=>{o.c.set(x[j],y[j],z[j]);o.need=reach(o.list,o.c,angle(d,climb(j/STEPS)).normalize())});
+    reel.forEach((o,j)=>{o.top=0;for(let k=-2;k<=2;k++)o.top=Math.max(o.top,reel[clamp(j+k,0,STEPS)].need)});
+    const far=blur(o=>o.top,2.2);reel.forEach((o,j)=>{o.dist=far[j]});
+  }
+  const j=Math.min(STEPS-1,Math.floor(progress*STEPS)),f=progress*STEPS-j,a=reel[j],b=reel[j+1];
+  center.lerpVectors(a.c,b.c,f);reelDist=a.dist+(b.dist-a.dist)*f;
+}
+let reelDist=0;
+function track(dt){
+  // A settled grip is also a still view. Drag, spin, zoom, close-ups
+  // and aspect changes remain available while the animal holds the tip.
+  const still=latched()&&settled>1.6&&!manual&&!spin&&!snap&&focus==='all'&&flyTime<=0;
+  if(still&&cam.aspect===gripAspect)return;
+  gripAspect=still?cam.aspect:0;
+
+  const progress=roll/biteSeconds(),filming=active==='bite'&&focus==='all';
+  if(filming)follow(progress);else outline(progress);
+  const curled=climb(progress);
 
   const tall=ease((1.2-cam.aspect)/.8);
   let radius=0;
   switch(focus){
-    case 'head':center.copy(head);d.set(.58,.31,1);radius=.71;break;
-    case 'armor':center.copy(sp(13));d.set(-.45,1,.6).lerp(V(-1,.42,.53),curled);radius=.91;break;
-    case 'paw':center.copy(bones.FrontRPaw.position);d.set(.47,.45,1);radius=.50;break;
-    case 'tail':center.copy(sp(42));d.set(-.18,.69,1);radius=1.06;break;
+    case 'head':center.copy(B()).add(V(.45,.06,0).applyQuaternion(bones.Skull.quaternion));d.set(.58,.31,1).lerp(V(.3,1.25,1),curled);radius=.71;break;
+    case 'armor':center.copy(sp(13));d.set(-.45,1,.6).lerp(V(.75,1,-.5),curled);radius=.91;break;
+    case 'paw':center.copy(bones.FrontRPaw.position);d.set(.47,.45,1).lerp(V(-.1,1.5,.9),curled);radius=.50;break;
+    case 'tail':center.copy(sp(42));d.set(-.18,.69,1).lerp(V(-.5,1,1),curled);radius=1.06;break;
     case 'mouth':center.copy(B()).add(V(.67,-.05,.1).applyQuaternion(bones.Skull.quaternion));d.set(.36,.12,1).applyQuaternion(bones.Skull.quaternion);radius=.54;break;
-    default:d.set(.52+.87*tall,.366+.42*tall,1).lerp(V(.353,.59+.21*tall,1),curled);
+    default:angle(d,curled);
   }
   d.normalize();
   if(spin)yaw+=dt*.36;
@@ -8902,17 +8946,13 @@ function track(dt){
   const ty=Math.tan(cam.fov*Math.PI/360),tx=ty*cam.aspect;
   side.set(d.z,0,-d.x).normalize();axes.crossVectors(d,side);
   let dist=radius/Math.min(ty,tx);
-  if(!radius){
+  if(filming)dist=reelDist;
+  else if(!radius){
     for(const [p,r] of markers){
       u.copy(p).sub(center);
       dist=Math.max(dist,u.dot(d)+Math.max((Math.abs(u.dot(side))+r+.058)/tx,(Math.abs(u.dot(axes))+r+.075)/ty));
     }
     dist=Math.min(21,dist*(1.097+.025*Math.sin(Math.PI*progress)));
-    if(active==='release'){
-      // Widen just before the tail straightens.
-      const lift=ease((time/tracks.release.duration-.13)/.45);
-      dist=Math.max(dist,(7.58+5.48*tall)*lift);
-    }
     if(active==='walk'){
       // Wide enough for the complete stride; avoid a zoom on every footstep.
       dist=Math.max(dist,7.76+5.72*tall);
@@ -8923,10 +8963,10 @@ function track(dt){
   if(manual){
     if(havePrev){offset.copy(center).sub(prev);orbit.target.add(offset);cam.position.add(offset)}
   }else{
-    const k=snap?1:1-Math.exp(-dt*(flyTime>0?8:viewingWalk?5:6.5));
+    const k=snap?1:1-Math.exp(-dt*(filming?mode==='bite'?2+8*ease(roll/.6):10:flyTime>0?8:viewingWalk?5:6.5));
     cam.position.lerp(d.multiplyScalar(dist).add(center),k);orbit.target.lerp(center,k);snap=false;
   }
-  if(!manual&&focus==='all'&&flyTime<=0){
+  if(!manual&&focus==='all'&&!filming&&flyTime<=0){
     // Protect the silhouette using the current camera after damping, not the
     // ideal target. Pull back only as far as needed and leave user zoom alone.
     d.copy(cam.position).sub(orbit.target);
@@ -8957,7 +8997,7 @@ on(document,'click',e=>{
 function draw(now){
   const ms=last?now-last:0;last=now;const dt=Math.min(.086,ms/1000);
   if(!loadedOK||dead)return;
-  pace(ms);if(!hold)pose(dt);track(dt);gl.render(scene,cam);
+  pace(ms);if(!hold)pose(dt);track(dt);paint();
 }
 async function initOuro(){
   const g=await model();
@@ -8977,7 +9017,7 @@ async function initOuro(){
       return {value:bones[id][key],read:tr.createInterpolant()}
     })};
   }
-  if(!tracks.release||!tracks.bite||!tracks.walk)throw Error('Motion tracks missing');
+  if(!tracks.bite||!tracks.walk)throw Error('Motion tracks missing');
   SUN.set(-3.15,7.5,-1.3);
   sun.position.copy(SUN);sun.intensity=2.56;rim.intensity=1.45;
   scene.environmentIntensity=.41;
@@ -8993,7 +9033,7 @@ async function initOuro(){
     `);
   };
   floor.material.envMapIntensity=1.08;sun.shadow.normalBias=.004;sun.shadow.bias=-.00012;
-  for(const l of feet)l.slot=Object.keys(bones).indexOf(l.name+'Paw');plan();fit();pose(0);track(0);
+  for(const l of feet)l.slot=Object.keys(bones).indexOf(l.name+'Paw');plan();rehearse();fit();pose(0);track(0);
   await warm(modelRoot);if(dead)return;
   loadedOK=true;buttons();$('#load').hidden=true;
   setTimeout(()=>{if(!dead)loadCoilModel()},1200);
@@ -9002,7 +9042,7 @@ async function initOuro(){
   gl.setAnimationLoop(draw);
 }
 initOuro().catch(e=>{if(dead)return;$('#msg').textContent='模型載入失敗，請重新整理再試一次。';console.error(e)});
-return ()=>{contactMat.dispose();stop()};
+return ()=>{contactMat.dispose();shot?.dispose();stop()};
 
 
 }
